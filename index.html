@@ -1,0 +1,2272 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Viet Nam Wanderer - Khám Phá Việt Nam (Mapillary Edition)</title>
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Google Fonts: Plus Jakarta Sans & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <!-- Leaflet.js CSS & JS -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+
+  <!-- MapillaryJS 4.1.2 CSS & JS (Miễn phí - Không cần thẻ thanh toán) -->
+  <link rel="stylesheet" href="https://unpkg.com/mapillary-js@4.1.2/dist/mapillary.css" />
+  <script src="https://unpkg.com/mapillary-js@4.1.2/dist/mapillary.min.js"></script>
+
+  <!-- Font Awesome Icons -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" crossorigin="anonymous" />
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Plus Jakarta Sans"', 'sans-serif'],
+            mono: ['"JetBrains Mono"', 'monospace'],
+          },
+          colors: {
+            emeraldDark: '#041f1a',
+            slateDeep: '#091116',
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #061311;
+      color: #f8fafc;
+      user-select: none;
+    }
+
+    /* Custom Scrollbar */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: rgba(15, 23, 42, 0.6);
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(16, 185, 129, 0.45);
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: rgba(16, 185, 129, 0.75);
+    }
+
+    /* Canvas Stage Cursor */
+    #canvas-stage {
+      cursor: grab;
+      touch-action: none;
+    }
+    #canvas-stage:active {
+      cursor: grabbing;
+    }
+
+    /* MapillaryJS Container */
+    #mly-viewer-container {
+      width: 100%;
+      height: 100%;
+      position: absolute;
+      inset: 0;
+      z-index: 5;
+      background: #061311;
+    }
+
+    /* Subtle Vignette */
+    .cinema-vignette {
+      background: radial-gradient(circle at center, transparent 62%, rgba(2, 12, 10, 0.58) 100%);
+      pointer-events: none;
+    }
+
+    /* Minimap Container Smooth Transitions */
+    #minimap-wrapper {
+      transition: width 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+                  height 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+                  box-shadow 0.28s ease,
+                  border-color 0.28s ease;
+    }
+
+    @media (min-width: 768px) {
+      #minimap-wrapper.compact-size {
+        width: 285px;
+        height: 210px;
+      }
+      #minimap-wrapper.compact-size:hover,
+      #minimap-wrapper.expanded-size {
+        width: 480px;
+        height: 375px;
+      }
+    }
+
+    @media (max-width: 767px) {
+      #minimap-wrapper.compact-size {
+        width: calc(100vw - 24px);
+        height: 180px;
+      }
+      #minimap-wrapper.expanded-size {
+        width: calc(100vw - 24px);
+        height: 52vh;
+      }
+    }
+
+    /* Leaflet Styling */
+    .leaflet-container {
+      background: #0d1b24 !important;
+      font-family: 'Plus Jakarta Sans', sans-serif !important;
+    }
+    .leaflet-control-attribution {
+      font-size: 9px !important;
+      background: rgba(9, 17, 22, 0.72) !important;
+      color: #94a3b8 !important;
+      border-top-left-radius: 6px;
+    }
+    .leaflet-control-attribution a {
+      color: #34d399 !important;
+    }
+
+    /* Pin Pulse Animation */
+    @keyframes pinPulse {
+      0% { transform: scale(0.95); opacity: 0.85; }
+      70% { transform: scale(1.75); opacity: 0; }
+      100% { transform: scale(1.75); opacity: 0; }
+    }
+    .pin-pulse-ring {
+      animation: pinPulse 1.8s infinite cubic-bezier(0.24, 0, 0.38, 1);
+    }
+
+    /* Score Bar Shine */
+    @keyframes shimmer {
+      0% { transform: translateX(-100%); }
+      100% { transform: translateX(100%); }
+    }
+    .score-shimmer::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(90deg, transparent, rgba(255,255,255,0.35), transparent);
+      animation: shimmer 2s infinite;
+    }
+  </style>
+</head>
+<body class="font-sans antialiased selection:bg-emerald-500 selection:text-white">
+
+  <!-- ==================== 1. MAIN GAME VIEWPORT ==================== -->
+  <div id="game-container" class="relative w-full h-full overflow-hidden bg-slate-950">
+
+    <!-- MapillaryJS Real Street View Container -->
+    <div id="mly-viewer-container" class="hidden"></div>
+
+    <!-- Interactive 360° Procedural Canvas Stage (Offline / Fallback) -->
+    <div id="canvas-stage" class="relative w-full h-full overflow-hidden flex items-center justify-center z-[6]">
+      <canvas id="procedural-canvas" class="absolute inset-0 w-full h-full block"></canvas>
+    </div>
+
+    <!-- Loading Overlay when fetching Mapillary image -->
+    <div id="loading-overlay" class="hidden absolute inset-0 z-20 bg-slate-950/80 backdrop-blur-md flex flex-col items-center justify-center gap-3">
+      <div class="w-12 h-12 rounded-2xl border-4 border-emerald-500/30 border-t-emerald-400 animate-spin"></div>
+      <div class="text-sm font-bold text-emerald-300 tracking-wide" id="loading-text">Đang tìm ảnh đường phố Mapillary...</div>
+    </div>
+
+    <!-- Subtle Cinema Vignette -->
+    <div class="absolute inset-0 cinema-vignette z-10"></div>
+
+    <!-- ==================== 2. TOP HUD BAR ==================== -->
+    <header id="top-hud" class="absolute top-0 left-0 right-0 z-20 p-3 sm:p-4 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
+      <!-- Left: Brand + API Mapillary Button + Source Status Badge -->
+      <div class="flex flex-wrap items-center gap-2 pointer-events-auto">
+        <button id="btn-open-menu" title="Về màn hình chính" class="flex items-center gap-2.5 bg-slate-950/85 hover:bg-emerald-950/90 backdrop-blur-md border border-emerald-500/35 px-3 py-2 rounded-2xl shadow-lg transition active:scale-95">
+          <div class="w-8 h-8 rounded-xl bg-gradient-to-br from-emerald-400 to-teal-600 flex items-center justify-center text-slate-950 font-extrabold shadow-inner">
+            <i class="fa-solid fa-compass text-base"></i>
+          </div>
+          <div class="text-left hidden sm:block">
+            <div class="text-[11px] font-extrabold tracking-wide text-emerald-400 uppercase leading-none">Viet Nam</div>
+            <div class="text-sm font-bold text-white leading-tight">Wanderer</div>
+          </div>
+        </button>
+
+        <!-- Prominent Top-Left Mapillary API Button -->
+        <button id="btn-hud-mapillary" title="Cài đặt Mapillary API" class="flex items-center gap-1.5 bg-emerald-500/20 hover:bg-emerald-500/30 backdrop-blur-md border border-emerald-400/50 text-emerald-200 px-3 py-2 rounded-2xl text-xs font-bold shadow-lg transition active:scale-95">
+          <i class="fa-solid fa-key text-amber-400"></i>
+          <span>API Mapillary</span>
+        </button>
+
+        <!-- Live Source Badge: Mapillary 360° / Mapillary Street / Mô phỏng Canvas -->
+        <div id="hud-source-badge" class="bg-slate-950/80 backdrop-blur-md border border-white/15 px-3 py-2 rounded-2xl text-xs font-bold text-slate-200 flex items-center gap-2 shadow-md">
+          <span id="hud-source-dot" class="w-2 h-2 rounded-full bg-amber-400"></span>
+          <span id="hud-source-text">Mô phỏng Canvas</span>
+        </div>
+
+        <!-- Skip / Retry Location Button (Shown when Mapillary has no coverage) -->
+        <button id="btn-skip-location" class="hidden items-center gap-1.5 bg-amber-500/20 hover:bg-amber-500/30 backdrop-blur-md border border-amber-400/50 text-amber-200 px-3 py-2 rounded-2xl text-xs font-bold shadow-lg transition active:scale-95">
+          <i class="fa-solid fa-shuffle"></i>
+          <span>Đổi địa điểm khác</span>
+        </button>
+      </div>
+
+      <!-- Center: Live Compass Indicator -->
+      <div class="hidden lg:flex items-center gap-3 bg-slate-950/80 backdrop-blur-md border border-white/15 px-4 py-1.5 rounded-full shadow-lg pointer-events-auto">
+        <i class="fa-solid fa-location-arrow text-amber-400 text-xs transition-transform duration-150" id="compass-needle"></i>
+        <div class="w-40 overflow-hidden relative h-5 flex items-center justify-center font-mono text-xs text-slate-300">
+          <span id="compass-readout" class="tracking-widest font-bold text-emerald-300">BẮC • 000°</span>
+        </div>
+        <button id="btn-reset-view" title="Đặt lại góc nhìn" class="text-slate-400 hover:text-white text-xs px-1.5 py-0.5 rounded hover:bg-white/10 transition">
+          <i class="fa-solid fa-rotate-left"></i>
+        </button>
+      </div>
+
+      <!-- Right: Round, Score, Timer -->
+      <div class="flex items-center gap-2 sm:gap-3 bg-slate-950/85 backdrop-blur-md border border-emerald-500/35 px-3.5 sm:px-5 py-2 rounded-2xl shadow-xl pointer-events-auto">
+        <div class="text-center pr-2.5 sm:pr-3.5 border-r border-white/10">
+          <div class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Vòng</div>
+          <div id="hud-round" class="font-mono text-sm sm:text-base font-bold text-white">1 / 5</div>
+        </div>
+        <div class="text-center">
+          <div class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Tổng Điểm</div>
+          <div id="hud-score" class="font-mono text-sm sm:text-base font-bold text-amber-400">0</div>
+        </div>
+        <div id="hud-timer-box" class="hidden pl-2.5 sm:pl-3.5 border-l border-white/10 text-center">
+          <div class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Thời Gian</div>
+          <div id="hud-timer" class="font-mono text-sm sm:text-base font-bold text-emerald-400">01:00</div>
+        </div>
+      </div>
+    </header>
+
+    <!-- ==================== 3. LEFT SIDEBAR TOOLS (LOCAL HINT) ==================== -->
+    <div id="left-controls" class="absolute left-3 sm:left-4 top-20 sm:top-24 z-20 flex flex-col gap-2.5 pointer-events-auto">
+      <button id="btn-toggle-clue" class="group flex items-center gap-2.5 bg-slate-950/85 hover:bg-emerald-950/95 backdrop-blur-md border border-amber-400/40 text-amber-300 px-3.5 py-2.5 rounded-2xl shadow-lg transition active:scale-95">
+        <i class="fa-solid fa-lightbulb text-amber-400 text-base group-hover:scale-110 transition-transform"></i>
+        <span class="text-xs sm:text-sm font-bold">Gợi ý địa phương</span>
+      </button>
+
+      <!-- Clue Drawer Card -->
+      <div id="clue-card" class="hidden max-w-[270px] sm:max-w-xs bg-slate-950/90 backdrop-blur-xl border border-amber-400/30 rounded-2xl p-3.5 shadow-2xl text-xs sm:text-sm space-y-2">
+        <div class="flex items-center justify-between border-b border-white/10 pb-1.5">
+          <span class="font-bold text-amber-400 flex items-center gap-1.5">
+            <i class="fa-solid fa-magnifying-glass-location"></i> Manh mối khu vực
+          </span>
+          <button id="btn-close-clue" class="text-slate-400 hover:text-white p-1">
+            <i class="fa-solid fa-xmark"></i>
+          </button>
+        </div>
+        <p id="clue-terrain-text" class="text-slate-200 leading-relaxed"></p>
+        <div class="bg-emerald-950/70 border border-emerald-500/25 rounded-xl p-2 text-emerald-300 font-mono text-[11px] flex items-center gap-2">
+          <i class="fa-solid fa-sign-hanging text-amber-400"></i>
+          <span id="clue-sign-text">QL1A • Biển số: 29A</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Bottom-Left Navigation Hint -->
+    <div id="drag-helper-pill" class="hidden sm:flex absolute bottom-4 left-4 z-20 items-center gap-2 bg-slate-950/75 backdrop-blur-md border border-white/10 px-3.5 py-2 rounded-2xl text-xs text-slate-300 pointer-events-none">
+      <i class="fa-solid fa-hand-pointer text-emerald-400"></i>
+      <span>Kéo chuột để xoay 360° • Nhấn phím <kbd class="px-1.5 py-0.5 rounded bg-white/10 font-mono text-amber-300">Space</kbd> để chốt dự đoán</span>
+    </div>
+
+    <!-- ==================== 4. BOTTOM-RIGHT INTERACTIVE VIETNAM MINIMAP ==================== -->
+    <div id="minimap-wrapper" class="compact-size fixed bottom-3 right-3 sm:bottom-4 sm:right-4 z-30 flex flex-col bg-slate-950/90 backdrop-blur-xl border-2 border-emerald-500/40 hover:border-emerald-400 rounded-2xl shadow-2xl overflow-hidden">
+      <!-- Minimap Top Control Bar -->
+      <div class="flex items-center justify-between px-3 py-1.5 bg-gradient-to-r from-emerald-950 to-slate-900 border-b border-white/10 shrink-0">
+        <div class="flex items-center gap-1.5 text-xs font-bold text-emerald-300">
+          <i class="fa-solid fa-map-location-dot text-amber-400"></i>
+          <span>Bản Đồ Việt Nam</span>
+        </div>
+        <div class="flex items-center gap-1">
+          <button id="btn-map-reset" title="Thu về toàn cảnh Việt Nam" class="p-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-white/10 transition text-xs">
+            <i class="fa-solid fa-compress"></i>
+          </button>
+          <button id="btn-map-expand" title="Khóa phóng to / thu nhỏ bản đồ" class="p-1.5 rounded-lg text-slate-300 hover:text-amber-300 hover:bg-white/10 transition text-xs">
+            <i id="icon-map-expand" class="fa-solid fa-up-right-and-down-left-from-center"></i>
+          </button>
+        </div>
+      </div>
+
+      <!-- Leaflet Guess Map Canvas -->
+      <div class="relative flex-1 w-full h-full">
+        <div id="guess-map" class="w-full h-full z-10"></div>
+
+        <!-- Custom Map Zoom Controls -->
+        <div class="absolute top-2.5 left-2.5 z-20 flex flex-col bg-slate-950/85 backdrop-blur-md border border-white/15 rounded-xl overflow-hidden shadow-md">
+          <button id="btn-leaflet-in" class="w-7 h-7 flex items-center justify-center text-white hover:bg-emerald-600/40 text-xs border-b border-white/10">
+            <i class="fa-solid fa-plus"></i>
+          </button>
+          <button id="btn-leaflet-out" class="w-7 h-7 flex items-center justify-center text-white hover:bg-emerald-600/40 text-xs">
+            <i class="fa-solid fa-minus"></i>
+          </button>
+        </div>
+      </div>
+
+      <!-- Submit Guess Action Button -->
+      <div class="p-2 bg-slate-950 border-t border-white/10 shrink-0">
+        <button id="btn-submit-guess" disabled class="w-full py-2.5 px-4 rounded-xl font-extrabold text-xs sm:text-sm tracking-wide uppercase transition-all flex items-center justify-center gap-2 bg-slate-800 text-slate-400 cursor-not-allowed">
+          <i class="fa-solid fa-location-crosshairs"></i>
+          <span id="btn-submit-label">Chạm lên bản đồ để chọn vị trí</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- ==================== 5. START OVERLAY / HOME MODAL ==================== -->
+    <div id="start-modal" class="fixed inset-0 z-40 flex items-center justify-center p-3 sm:p-6 bg-slate-950/85 backdrop-blur-xl overflow-y-auto">
+      <div class="relative w-full max-w-2xl bg-gradient-to-b from-[#072620] via-[#09181b] to-[#081015] border border-emerald-500/35 rounded-3xl shadow-2xl p-5 sm:p-8 my-auto">
+        <div class="absolute -top-20 left-1/2 -translate-x-1/2 w-72 h-36 bg-emerald-500/20 blur-3xl pointer-events-none rounded-full"></div>
+
+        <!-- Header & Logo -->
+        <div class="text-center space-y-2 mb-6">
+          <div class="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-emerald-500/15 border border-emerald-400/35 text-emerald-300 text-xs font-bold tracking-wider uppercase">
+            <i class="fa-solid fa-star text-amber-400"></i> Phiên Bản Mapillary Miễn Phí
+          </div>
+          <h1 class="text-3xl sm:text-4xl font-extrabold tracking-tight text-white">
+            Viet Nam <span class="text-transparent bg-clip-text bg-gradient-to-r from-emerald-400 via-teal-300 to-amber-300">Wanderer</span>
+          </h1>
+          <p class="text-slate-300 text-xs sm:text-sm max-w-lg mx-auto leading-relaxed">
+            Khám phá Việt Nam qua ảnh đường phố thực tế. Quan sát kiến trúc, biển báo, cột mốc quốc lộ và đặt ghim dự đoán qua 5 vòng thử thách.
+          </p>
+        </div>
+
+        <!-- Section 1: Region Selection -->
+        <div class="space-y-2.5 mb-5">
+          <label class="block text-xs font-bold uppercase tracking-wider text-emerald-300">
+            1. Chọn Vùng Miền
+          </label>
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5" id="region-selector-grid">
+            <button type="button" data-region="ALL" class="region-btn active-region flex flex-col items-center justify-center p-3 rounded-2xl border-2 border-emerald-400 bg-emerald-500/20 text-white transition">
+              <i class="fa-solid fa-earth-asia text-lg text-amber-400 mb-1"></i>
+              <span class="font-bold text-xs sm:text-sm">Toàn Quốc</span>
+              <span class="text-[10px] text-emerald-300">30 Địa danh</span>
+            </button>
+            <button type="button" data-region="NORTH" class="region-btn flex flex-col items-center justify-center p-3 rounded-2xl border border-white/15 bg-white/5 hover:bg-white/10 text-slate-200 transition">
+              <i class="fa-solid fa-mountain-sun text-lg text-emerald-400 mb-1"></i>
+              <span class="font-bold text-xs sm:text-sm">Miền Bắc</span>
+              <span class="text-[10px] text-slate-400">Tây Bắc & ĐBSH</span>
+            </button>
+            <button type="button" data-region="CENTRAL" class="region-btn flex flex-col items-center justify-center p-3 rounded-2xl border border-white/15 bg-white/5 hover:bg-white/10 text-slate-200 transition">
+              <i class="fa-solid fa-water text-lg text-sky-400 mb-1"></i>
+              <span class="font-bold text-xs sm:text-sm">Miền Trung</span>
+              <span class="text-[10px] text-slate-400">Duyên hải & Tây Nguyên</span>
+            </button>
+            <button type="button" data-region="SOUTH" class="region-btn flex flex-col items-center justify-center p-3 rounded-2xl border border-white/15 bg-white/5 hover:bg-white/10 text-slate-200 transition">
+              <i class="fa-solid fa-sun-plant-wilt text-lg text-amber-300 mb-1"></i>
+              <span class="font-bold text-xs sm:text-sm">Miền Nam</span>
+              <span class="text-[10px] text-slate-400">Đông Nam Bộ & ĐBSCL</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Section 2 & 3: Difficulty/Timer & Mapillary API Source -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-6">
+          <!-- Section 2: Difficulty / Timer -->
+          <div class="bg-slate-900/80 border border-white/10 rounded-2xl p-3.5">
+            <div class="text-xs font-bold uppercase tracking-wider text-emerald-300 mb-2">
+              2. Độ Khó / Chế Độ
+            </div>
+            <div class="grid grid-cols-3 gap-1.5">
+              <button type="button" data-timer="0" class="timer-btn active-timer py-2 px-2 rounded-xl text-[11px] font-bold bg-emerald-500 text-slate-950 transition">
+                <i class="fa-solid fa-infinity block mb-0.5"></i> Tự do
+              </button>
+              <button type="button" data-timer="60" class="timer-btn py-2 px-2 rounded-xl text-[11px] font-bold bg-white/5 text-slate-300 hover:bg-white/10 transition">
+                <i class="fa-solid fa-stopwatch block mb-0.5"></i> 60s / vòng
+              </button>
+              <button type="button" data-timer="30" class="timer-btn py-2 px-2 rounded-xl text-[11px] font-bold bg-white/5 text-slate-300 hover:bg-white/10 transition">
+                <i class="fa-solid fa-bolt block mb-0.5"></i> Nhanh 30s
+              </button>
+            </div>
+          </div>
+
+          <!-- Section 3: Mapillary API Source (STRICTLY MAPILLARY) -->
+          <div class="bg-slate-900/80 border border-emerald-500/30 rounded-2xl p-3.5 flex flex-col justify-between gap-2">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-xs font-bold uppercase tracking-wider text-emerald-300">3. Nguồn Hình Ảnh</span>
+              <span class="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/40">
+                Mapillary API (Miễn phí)
+              </span>
+            </div>
+            <button type="button" id="btn-open-mapillary-modal" class="w-full py-2.5 px-3 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/45 text-xs font-bold text-amber-300 flex items-center justify-center gap-2 transition active:scale-[0.98]">
+              <i class="fa-solid fa-key"></i>
+              <span>Cài đặt Mapillary API</span>
+            </button>
+            <div id="start-token-status" class="text-[11px] text-center font-medium text-slate-400">
+              Chưa cài Token - Đang dùng Mô phỏng
+            </div>
+          </div>
+        </div>
+
+        <!-- Start Game CTA -->
+        <button id="btn-start-game" class="w-full py-3.5 sm:py-4 rounded-2xl bg-gradient-to-r from-emerald-500 via-teal-400 to-emerald-500 hover:brightness-110 text-slate-950 font-extrabold text-base sm:text-lg tracking-wide shadow-xl shadow-emerald-500/25 transition transform active:scale-[0.99] flex items-center justify-center gap-2.5">
+          <i class="fa-solid fa-play"></i>
+          <span>BẮT ĐẦU HÀNH TRÌNH</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- ==================== 6. MAPILLARY API SETTINGS MODAL ==================== -->
+    <div id="mapillary-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-slate-950/90 backdrop-blur-xl overflow-y-auto">
+      <div class="w-full max-w-lg bg-slate-900 border border-emerald-500/40 rounded-3xl shadow-2xl p-5 sm:p-6 space-y-4 my-auto">
+        <!-- Modal Header -->
+        <div class="flex items-center justify-between border-b border-white/10 pb-3">
+          <div class="flex items-center gap-2.5">
+            <div class="w-9 h-9 rounded-xl bg-emerald-500/20 border border-emerald-400/40 flex items-center justify-center text-emerald-300">
+              <i class="fa-solid fa-street-view text-lg"></i>
+            </div>
+            <div>
+              <h2 class="text-base sm:text-lg font-extrabold text-white">Cài đặt Mapillary API</h2>
+              <p class="text-[11px] text-emerald-300 font-medium">Ảnh đường phố Việt Nam miễn phí • Không cần thẻ thanh toán</p>
+            </div>
+          </div>
+          <button id="btn-close-mapillary-modal" class="w-8 h-8 rounded-xl bg-white/5 hover:bg-white/15 text-slate-300 hover:text-white flex items-center justify-center transition">
+            <i class="fa-solid fa-xmark"></i>
+          </button>
+        </div>
+
+        <!-- Mode Switcher -->
+        <div class="space-y-1.5">
+          <label class="block text-xs font-bold uppercase tracking-wider text-slate-300">Chế độ hiển thị</label>
+          <div class="grid grid-cols-2 gap-2">
+            <button type="button" id="mode-btn-mapillary" class="py-2.5 px-3 rounded-xl text-xs font-bold border-2 border-emerald-400 bg-emerald-500/20 text-white transition flex items-center justify-center gap-1.5">
+              <i class="fa-solid fa-camera text-emerald-400"></i>
+              <span>Ảnh đường phố thật (Mapillary)</span>
+            </button>
+            <button type="button" id="mode-btn-offline" class="py-2.5 px-3 rounded-xl text-xs font-bold border border-white/15 bg-white/5 text-slate-300 hover:bg-white/10 transition flex items-center justify-center gap-1.5">
+              <i class="fa-solid fa-paintbrush text-amber-400"></i>
+              <span>Mô phỏng Canvas (Offline)</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Token Input -->
+        <div class="space-y-1.5">
+          <div class="flex items-center justify-between">
+            <label for="input-mly-token" class="text-xs font-bold uppercase tracking-wider text-slate-300">
+              Mapillary Client Token
+            </label>
+            <a href="https://www.mapillary.com/dashboard/developers" target="_blank" rel="noopener noreferrer" class="text-[11px] text-emerald-400 hover:underline flex items-center gap-1">
+              <span>Lấy token miễn phí</span>
+              <i class="fa-solid fa-arrow-up-right-from-square text-[10px]"></i>
+            </a>
+          </div>
+          <input id="input-mly-token" type="text" autocomplete="off" spellcheck="false" placeholder="MLY|..." class="w-full bg-slate-950 border border-white/15 focus:border-emerald-400 rounded-xl px-3.5 py-2.5 text-xs font-mono text-white focus:outline-none" />
+          <p class="text-[11px] text-slate-400 leading-relaxed">
+            Dán <b>Client Token</b> bắt đầu bằng <code class="text-emerald-300 font-mono">MLY|</code>. Khoảng trắng thừa ở đầu/cuối sẽ tự động được loại bỏ.
+          </p>
+        </div>
+
+        <!-- Toggle: Prefer 360 Panorama -->
+        <label class="flex items-center justify-between bg-slate-950/70 border border-white/10 rounded-xl p-3 cursor-pointer">
+          <div>
+            <div class="text-xs font-bold text-white">Ưu tiên ảnh 360° (Panorama)</div>
+            <div class="text-[11px] text-slate-400">Tự động tìm ảnh cầu 360° trước, nếu không có sẽ chuyển sang ảnh đường phố thường.</div>
+          </div>
+          <input id="toggle-prefer-pano" type="checkbox" checked class="w-5 h-5 accent-emerald-500 rounded cursor-pointer shrink-0 ml-3" />
+        </label>
+
+        <!-- Test Connection Button & Diagnostic Box -->
+        <div class="space-y-2">
+          <button type="button" id="btn-test-mly" class="w-full py-2.5 px-4 rounded-xl bg-amber-400/15 hover:bg-amber-400/25 border border-amber-400/40 text-amber-300 font-bold text-xs flex items-center justify-center gap-2 transition">
+            <i class="fa-solid fa-plug-circle-check"></i>
+            <span>Kiểm tra kết nối (Hồ Gươm)</span>
+          </button>
+          <div id="mly-test-result" class="hidden rounded-xl p-3 text-xs leading-relaxed border"></div>
+        </div>
+
+        <!-- Action Buttons -->
+        <div class="flex gap-2.5 pt-2 border-t border-white/10">
+          <button type="button" id="btn-clear-mly-token" class="px-4 py-2.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30 text-rose-300 font-bold text-xs transition">
+            Xóa Token
+          </button>
+          <button type="button" id="btn-save-mly-settings" class="flex-1 py-2.5 px-4 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-400 hover:brightness-110 text-slate-950 font-extrabold text-sm shadow-lg transition">
+            Lưu Cài Đặt
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== 7. ROUND RESULT MODAL ==================== -->
+    <div id="round-result-modal" class="hidden fixed inset-0 z-40 flex items-center justify-center p-3 sm:p-5 bg-slate-950/85 backdrop-blur-lg">
+      <div class="w-full max-w-4xl bg-slate-900 border border-emerald-500/35 rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[92vh]">
+        <!-- Result Map Area -->
+        <div class="relative w-full h-56 sm:h-72 bg-slate-950 shrink-0">
+          <div id="result-map" class="w-full h-full"></div>
+          <div class="absolute top-3 left-3 z-[500] flex flex-wrap gap-2">
+            <span class="px-2.5 py-1 rounded-full bg-slate-950/85 border border-rose-500/40 text-xs font-bold text-rose-300 flex items-center gap-1.5">
+              <span class="w-2.5 h-2.5 rounded-full bg-rose-500 inline-block"></span> Dự đoán của bạn
+            </span>
+            <span class="px-2.5 py-1 rounded-full bg-slate-950/85 border border-emerald-500/40 text-xs font-bold text-emerald-300 flex items-center gap-1.5">
+              <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 inline-block"></span> Vị trí thực tế
+            </span>
+          </div>
+        </div>
+
+        <!-- Score & Location Details -->
+        <div class="p-4 sm:p-6 overflow-y-auto space-y-4">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <div class="text-xs font-bold uppercase tracking-wider text-emerald-400" id="res-province-tag">Tỉnh / Thành phố</div>
+              <h2 class="text-xl sm:text-2xl font-extrabold text-white" id="res-location-name">Tên Địa Danh</h2>
+            </div>
+            <div class="flex items-center gap-4 bg-slate-950/80 border border-white/10 px-4 py-2.5 rounded-2xl">
+              <div>
+                <div class="text-[10px] uppercase text-slate-400 font-semibold">Sai số khoảng cách</div>
+                <div class="font-mono text-base sm:text-lg font-bold text-rose-400" id="res-distance">0 km</div>
+              </div>
+              <div class="h-8 w-px bg-white/10"></div>
+              <div>
+                <div class="text-[10px] uppercase text-slate-400 font-semibold">Điểm vòng này</div>
+                <div class="font-mono text-lg sm:text-xl font-extrabold text-amber-400" id="res-points">+0</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Animated Score Progress Bar -->
+          <div class="space-y-1.5">
+            <div class="flex justify-between text-xs font-semibold text-slate-400">
+              <span>Độ chính xác</span>
+              <span id="res-accuracy-pct" class="text-emerald-300 font-mono">0%</span>
+            </div>
+            <div class="w-full h-3.5 bg-slate-950 rounded-full overflow-hidden border border-white/10 p-0.5">
+              <div id="res-score-bar" class="relative h-full w-0 rounded-full bg-gradient-to-r from-emerald-500 via-teal-400 to-amber-400 transition-all duration-1000 ease-out score-shimmer"></div>
+            </div>
+          </div>
+
+          <!-- Educational Cultural / Geographic Fact -->
+          <div class="bg-emerald-950/40 border border-emerald-500/25 rounded-2xl p-3.5 text-xs sm:text-sm text-slate-200 leading-relaxed flex gap-3">
+            <i class="fa-solid fa-book-open-reader text-emerald-400 text-base mt-0.5 shrink-0"></i>
+            <p id="res-description"></p>
+          </div>
+
+          <!-- Next Round Button -->
+          <button id="btn-next-round" class="w-full py-3.5 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-400 hover:brightness-110 text-slate-950 font-extrabold text-sm sm:text-base tracking-wide shadow-lg transition flex items-center justify-center gap-2">
+            <span id="btn-next-round-text">VÒNG TIẾP THEO</span>
+            <i class="fa-solid fa-arrow-right"></i>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== 8. FINAL SUMMARY SCREEN ==================== -->
+    <div id="summary-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-slate-950/90 backdrop-blur-xl">
+      <div class="w-full max-w-5xl bg-slate-900 border border-emerald-500/35 rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[94vh]">
+        <!-- Summary Header -->
+        <div class="p-4 sm:p-6 bg-gradient-to-r from-emerald-950 via-slate-900 to-slate-900 border-b border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shrink-0">
+          <div>
+            <div class="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-amber-400 mb-1">
+              <i class="fa-solid fa-trophy"></i> Tổng Kết Hành Trình
+            </div>
+            <h2 class="text-2xl sm:text-3xl font-extrabold text-white flex flex-wrap items-center gap-2">
+              <span id="sum-rank-title" class="text-emerald-400">Thổ Địa Việt Nam</span>
+            </h2>
+          </div>
+          <div class="bg-slate-950/90 border border-amber-400/30 px-5 py-3 rounded-2xl text-right">
+            <div class="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">Tổng Điểm Chung Cuộc</div>
+            <div class="font-mono text-2xl sm:text-3xl font-extrabold text-amber-400">
+              <span id="sum-total-score">0</span> <span class="text-sm text-slate-400 font-normal">/ 25,000</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Content Grid: Map + Breakdown Table -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 flex-1 overflow-y-auto">
+          <div class="lg:col-span-6 h-60 sm:h-72 lg:h-auto min-h-[260px] bg-slate-950 relative border-b lg:border-b-0 lg:border-r border-white/10">
+            <div id="summary-map" class="w-full h-full"></div>
+          </div>
+
+          <div class="lg:col-span-6 p-4 sm:p-6 flex flex-col justify-between space-y-4">
+            <div class="space-y-2.5">
+              <h3 class="text-xs font-bold uppercase tracking-wider text-slate-400">Chi tiết 5 chặng dừng chân</h3>
+              <div id="summary-rounds-list" class="space-y-2"></div>
+            </div>
+
+            <div class="pt-2 flex flex-col sm:flex-row gap-2.5">
+              <button id="btn-play-again" class="flex-1 py-3.5 px-5 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-400 hover:brightness-110 text-slate-950 font-extrabold text-sm sm:text-base shadow-lg transition flex items-center justify-center gap-2">
+                <i class="fa-solid fa-rotate-right"></i>
+                <span>CHƠI LẠI</span>
+              </button>
+              <button id="btn-change-region" class="py-3.5 px-5 rounded-2xl bg-white/10 hover:bg-white/15 text-white font-bold text-sm transition flex items-center justify-center gap-2">
+                <i class="fa-solid fa-sliders"></i>
+                <span>Đổi Khu Vực</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Custom Toast Notification (No alert() or confirm() used anywhere) -->
+    <div id="toast-box" class="fixed top-20 left-1/2 -translate-x-1/2 z-[60] pointer-events-none opacity-0 transition-opacity duration-300">
+      <div class="bg-slate-950/95 border border-emerald-400/50 text-white px-4 py-2.5 rounded-2xl shadow-2xl text-xs sm:text-sm font-semibold flex items-center gap-2">
+        <i class="fa-solid fa-circle-info text-emerald-400"></i>
+        <span id="toast-message">Thông báo</span>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- ==================== GAME LOGIC & 30 CURATED VIETNAM LOCATIONS ==================== -->
+  <script>
+    /**
+     * 30 CURATED VIETNAMESE LOCATIONS WITH HIGH MAPILLARY COVERAGE
+     * Covers North (10), Central (10), and South (10) Vietnam.
+     */
+    const VIETNAM_LOCATIONS = [
+      // ==================== MIỀN BẮC (10) ====================
+      {
+        id: 'hn-hoguom',
+        name: 'Hồ Hoàn Kiếm - Phố Đinh Tiên Hoàng',
+        province: 'Hà Nội',
+        region: 'NORTH',
+        lat: 21.0285,
+        lng: 105.8542,
+        roadSign: 'P. Đinh Tiên Hoàng • Q. Hoàn Kiếm',
+        plateCode: '29A',
+        terrainHint: 'Mặt hồ phẳng lặng giữa trung tâm Thủ đô, xung quanh là hàng cây cổ thụ và phố cổ sầm uất.',
+        description: 'Hồ Hoàn Kiếm (Hồ Gươm) là trái tim văn hóa - lịch sử của Thủ đô Hà Nội với Tháp Rùa, cầu Thê Húc và 36 phố phường liền kề.',
+        sceneType: 'urban',
+        skyColor: ['#60a5fa', '#dbeafe'],
+        accentColor: '#991b1b'
+      },
+      {
+        id: 'hn-langbac',
+        name: 'Quảng Trường Ba Đình - Lăng Chủ Tịch',
+        province: 'Hà Nội',
+        region: 'NORTH',
+        lat: 21.0368,
+        lng: 105.8347,
+        roadSign: 'Đường Hùng Vương • Q. Ba Đình',
+        plateCode: '29A',
+        terrainHint: 'Quảng trường rộng lớn với thảm cỏ xanh chia ô và đại lộ thẳng tắp giữa trung tâm chính trị quốc gia.',
+        description: 'Quảng trường Ba Đình là nơi Chủ tịch Hồ Chí Minh đọc bản Tuyên ngôn Độc lập khai sinh nước Việt Nam Dân chủ Cộng hòa năm 1945.',
+        sceneType: 'urban',
+        skyColor: ['#38bdf8', '#e0f2fe'],
+        accentColor: '#334155'
+      },
+      {
+        id: 'hn-longbien',
+        name: 'Cầu Long Biên - Sông Hồng',
+        province: 'Hà Nội',
+        region: 'NORTH',
+        lat: 21.0435,
+        lng: 105.8588,
+        roadSign: 'Cầu Long Biên • Q. Hoàn Kiếm - Long Biên',
+        plateCode: '29A',
+        terrainHint: 'Cây cầu thép lịch sử có nhịp uốn lượn bắc qua dòng sông phù sa đỏ nặng với bãi giữa xanh mướt.',
+        description: 'Cầu Long Biên là cây cầu thép đầu tiên bắc qua sông Hồng, chứng nhân lịch sử hơn 120 năm của Thủ đô Hà Nội.',
+        sceneType: 'urban',
+        skyColor: ['#93c5fd', '#fef3c7'],
+        accentColor: '#475569'
+      },
+      {
+        id: 'qn-halong',
+        name: 'Đường Bao Biển Vịnh Hạ Long',
+        province: 'Quảng Ninh',
+        region: 'NORTH',
+        lat: 20.9510,
+        lng: 107.0748,
+        roadSign: 'QL18 • Đường Trần Quốc Nghiễn • TP. Hạ Long',
+        plateCode: '14A',
+        terrainHint: 'Đường ven biển rộng đẹp nhìn thẳng ra hàng trăm đảo đá vôi kỳ vĩ trên vịnh biển Đông Bắc.',
+        description: 'Vịnh Hạ Long (Quảng Ninh) là Di sản Thiên nhiên Thế giới nổi tiếng với gần 2.000 hòn đảo đá vôi muôn hình vạn trạng.',
+        sceneType: 'coastal',
+        skyColor: ['#38bdf8', '#bae6fd'],
+        accentColor: '#0f766e'
+      },
+      {
+        id: 'hp-nhahatlon',
+        name: 'Nhà Hát Lớn & Quảng Trường Hải Phòng',
+        province: 'Hải Phòng',
+        region: 'NORTH',
+        lat: 20.8561,
+        lng: 106.6822,
+        roadSign: 'Đường Hoàng Văn Thụ • Q. Hồng Bàng',
+        plateCode: '15A',
+        terrainHint: 'Kiến trúc Pháp cổ kính giữa dải trung tâm xanh rợp bóng phượng vĩ của thành phố cảng.',
+        description: 'Nhà hát lớn Hải Phòng xây dựng từ năm 1904, là một trong ba nhà hát lớn hiếm hoi mang kiến trúc cổ điển Pháp tại Việt Nam.',
+        sceneType: 'urban',
+        skyColor: ['#60a5fa', '#e0f2fe'],
+        accentColor: '#b45309'
+      },
+      {
+        id: 'nb-trangan',
+        name: 'Quần Thể Danh Thắng Tràng An',
+        province: 'Ninh Bình',
+        region: 'NORTH',
+        lat: 20.2506,
+        lng: 105.9378,
+        roadSign: 'ĐT491 • Hoa Lư • Ninh Bình',
+        plateCode: '35A',
+        terrainHint: 'Dãy núi đá vôi trùng điệp soi bóng xuống mặt nước xanh ngắt giữa vùng đồng bằng Bắc Bộ.',
+        description: 'Tràng An (Ninh Bình) là Di sản Văn hóa và Thiên nhiên Thế giới kép đầu tiên của Đông Nam Á, được mệnh danh là "Vịnh Hạ Long trên cạn".',
+        sceneType: 'mountain',
+        skyColor: ['#7dd3fc', '#dcfce7'],
+        accentColor: '#166534'
+      },
+      {
+        id: 'lc-sapa',
+        name: 'Nhà Thờ Đá & Trung Tâm Thị Xã Sa Pa',
+        province: 'Lào Cai',
+        region: 'NORTH',
+        lat: 22.3364,
+        lng: 103.8438,
+        roadSign: 'QL4D • TX. Sa Pa • Lào Cai',
+        plateCode: '24A',
+        terrainHint: 'Phố núi vùng cao Tây Bắc thường xuyên có sương mù, mái dốc và nhà thờ xây hoàn toàn bằng đá đẽo.',
+        description: 'Sa Pa nằm ở độ cao 1.600m trên sườn dãy Hoàng Liên Sơn, nổi tiếng với khí hậu ôn đới, đỉnh Fansipan và ruộng bậc thang kỳ vĩ.',
+        sceneType: 'mountain',
+        skyColor: ['#94a3b8', '#e2e8f0'],
+        accentColor: '#3f6212'
+      },
+      {
+        id: 'hg-mapileng',
+        name: 'Đèo Mã Pí Lèng - Cung Đường Hạnh Phúc',
+        province: 'Hà Giang',
+        region: 'NORTH',
+        lat: 23.2435,
+        lng: 105.4052,
+        roadSign: 'QL4C • Km 162 • Mèo Vạc 12 km',
+        plateCode: '23A',
+        terrainHint: 'Đường đèo uốn lượn sát vách đá vôi tai mèo dựng đứng, bên dưới là hẻm vực sông Nho Quế xanh ngọc.',
+        description: 'Đèo Mã Pí Lèng trên Quốc lộ 4C nối Đồng Văn và Mèo Vạc là một trong "tứ đại đỉnh đèo" hùng vĩ bậc nhất miền núi phía Bắc.',
+        sceneType: 'mountain',
+        skyColor: ['#7dd3fc', '#e0f2fe'],
+        accentColor: '#334155'
+      },
+      {
+        id: 'cb-bangioc',
+        name: 'Khu Du Lịch Thác Bản Giốc',
+        province: 'Cao Bằng',
+        region: 'NORTH',
+        lat: 22.8554,
+        lng: 106.7225,
+        roadSign: 'ĐT206 • Đàm Thủy • Trùng Khánh',
+        plateCode: '11A',
+        terrainHint: 'Thung lũng núi đá vôi biên giới Đông Bắc với dòng sông Quây Sơn và thác nước nhiều tầng trắng xóa.',
+        description: 'Thác Bản Giốc thuộc huyện Trùng Khánh, tỉnh Cao Bằng là thác nước tự nhiên lớn nhất Đông Nam Á.',
+        sceneType: 'mountain',
+        skyColor: ['#38bdf8', '#bae6fd'],
+        accentColor: '#1e3a2f'
+      },
+      {
+        id: 'sl-mocchau',
+        name: 'Cao Nguyên Mộc Châu - Đồi Chè Trái Tim',
+        province: 'Sơn La',
+        region: 'NORTH',
+        lat: 20.8442,
+        lng: 104.6775,
+        roadSign: 'QL6 • TX. Mộc Châu • Sơn La',
+        plateCode: '26A',
+        terrainHint: 'Cao nguyên xanh mướt với những đồi chè thoai thoải trải dài và con đường quốc lộ uốn lượn vùng Tây Bắc.',
+        description: 'Mộc Châu (Sơn La) là thảo nguyên xanh nổi tiếng của Tây Bắc với khí hậu mát mẻ quanh năm, đồi chè bạt ngàn và mùa hoa mận trắng.',
+        sceneType: 'mountain',
+        skyColor: ['#60a5fa', '#dcfce7'],
+        accentColor: '#15803d'
+      },
+
+      // ==================== MIỀN TRUNG (10) ====================
+      {
+        id: 'hue-kinhthanh',
+        name: 'Ngọ Môn - Kinh Thành Huế',
+        province: 'Thừa Thiên Huế',
+        region: 'CENTRAL',
+        lat: 16.4674,
+        lng: 107.5778,
+        roadSign: 'Đường 23 Tháng 8 • TP. Huế',
+        plateCode: '75A',
+        terrainHint: 'Tường thành gạch cổ uy nghi, hào nước sen và cột cờ Kỳ Đài ngay trung tâm cố đô bên sông Hương.',
+        description: 'Quần thể Di tích Cố đô Huế là trung tâm văn hóa - chính trị của triều đại nhà Nguyễn từ 1802 đến 1945, được UNESCO công nhận năm 1993.',
+        sceneType: 'urban',
+        skyColor: ['#60a5fa', '#fef3c7'],
+        accentColor: '#78350f'
+      },
+      {
+        id: 'dn-caurong',
+        name: 'Cầu Rồng - Sông Hàn Đà Nẵng',
+        province: 'Đà Nẵng',
+        region: 'CENTRAL',
+        lat: 16.0611,
+        lng: 108.2275,
+        roadSign: 'Đường Nguyễn Văn Linh • Q. Hải Châu',
+        plateCode: '43A',
+        terrainHint: 'Cây cầu vòm thép màu vàng hình con rồng bắc qua dòng sông rộng giữa thành phố biển hiện đại.',
+        description: 'Cầu Rồng bắc qua sông Hàn là biểu tượng kiến trúc hiện đại của Đà Nẵng, nổi tiếng với màn phun lửa và phun nước cuối tuần.',
+        sceneType: 'urban',
+        skyColor: ['#0284c7', '#bae6fd'],
+        accentColor: '#ca8a04'
+      },
+      {
+        id: 'qn-hoian',
+        name: 'Phố Cổ Hội An - Đường Bạch Đằng',
+        province: 'Quảng Nam',
+        region: 'CENTRAL',
+        lat: 15.8771,
+        lng: 108.3262,
+        roadSign: 'Đường Bạch Đằng • TP. Hội An',
+        plateCode: '92A',
+        terrainHint: 'Dãy nhà cổ tường vàng mái ngói âm dương rêu phong treo đầy đèn lồng dọc bờ sông Hoài.',
+        description: 'Đô thị cổ Hội An (Quảng Nam) từng là thương cảng quốc tế sầm uất bậc nhất Đông Nam Á thế kỷ XVI–XVII.',
+        sceneType: 'oldtown',
+        skyColor: ['#38bdf8', '#fde68a'],
+        accentColor: '#d97706'
+      },
+      {
+        id: 'qb-phongnha',
+        name: 'Trung Tâm Du Lịch Phong Nha - Kẻ Bàng',
+        province: 'Quảng Bình',
+        region: 'CENTRAL',
+        lat: 17.5908,
+        lng: 106.2834,
+        roadSign: 'Đường Hồ Chí Minh • Bố Trạch • Quảng Bình',
+        plateCode: '73A',
+        terrainHint: 'Dòng sông Son xanh ngắt uốn quanh dãy núi đá vôi cổ Trường Sơn với nhiều thuyền du lịch neo đậu.',
+        description: 'Vườn Quốc gia Phong Nha - Kẻ Bàng (Quảng Bình) là vương quốc hang động thế giới với Sơn Đoòng và động Phong Nha kỳ vĩ.',
+        sceneType: 'mountain',
+        skyColor: ['#38bdf8', '#dcfce7'],
+        accentColor: '#14532d'
+      },
+      {
+        id: 'bd-quynhon',
+        name: 'Đại Lộ Xuân Diệu - Biển Quy Nhơn',
+        province: 'Bình Định',
+        region: 'CENTRAL',
+        lat: 13.7765,
+        lng: 109.2368,
+        roadSign: 'Đường Xuân Diệu • TP. Quy Nhơn',
+        plateCode: '77A',
+        terrainHint: 'Bãi biển cong hình vầng trăng khuyết ôm sát đại lộ ven biển đầy nắng gió miền Nam Trung Bộ.',
+        description: 'Quy Nhơn (Bình Định) là thành phố biển xinh đẹp nổi tiếng với bãi cát vàng trải dài, Eo Gió, Kỳ Co và nền văn hóa Chăm Pa.',
+        sceneType: 'coastal',
+        skyColor: ['#0ea5e9', '#e0f2fe'],
+        accentColor: '#0284c7'
+      },
+      {
+        id: 'kh-nhatrang',
+        name: 'Đường Trần Phú - Tháp Trầm Hương Nha Trang',
+        province: 'Khánh Hòa',
+        region: 'CENTRAL',
+        lat: 12.2388,
+        lng: 109.1967,
+        roadSign: 'QL1C • Đường Trần Phú • TP. Nha Trang',
+        plateCode: '79A',
+        terrainHint: 'Đại lộ ven biển sôi động với hàng dừa xanh, bãi cát vàng và công trình tháp màu cam hồng sát quảng trường.',
+        description: 'Vịnh Nha Trang (Khánh Hòa) là một trong những vịnh biển đẹp nhất thế giới với làn nước trong xanh và nhiều hòn đảo thơ mộng.',
+        sceneType: 'coastal',
+        skyColor: ['#0284c7', '#e0f2fe'],
+        accentColor: '#ea580c'
+      },
+      {
+        id: 'ld-dalat',
+        name: 'Quảng Trường Lâm Viên - Hồ Xuân Hương',
+        province: 'Lâm Đồng',
+        region: 'CENTRAL',
+        lat: 11.9404,
+        lng: 108.4452,
+        roadSign: 'QL20 • Đường Trần Quốc Toản • TP. Đà Lạt',
+        plateCode: '49A',
+        terrainHint: 'Hồ nước thơ mộng bao quanh bởi rừng thông ba lá trên cao nguyên mát mẻ, nổi bật khối kính hoa dã quỳ.',
+        description: 'Thành phố Đà Lạt nằm trên cao nguyên Lâm Viên ở độ cao 1.500m, được mệnh danh là thành phố ngàn hoa của Tây Nguyên.',
+        sceneType: 'mountain',
+        skyColor: ['#38bdf8', '#e0f2fe'],
+        accentColor: '#14532d'
+      },
+      {
+        id: 'dl-buonmathuot',
+        name: 'Ngã Sáu Ban Mê - Tượng Đài Chiến Thắng',
+        province: 'Đắk Lắk',
+        region: 'CENTRAL',
+        lat: 12.6797,
+        lng: 108.0445,
+        roadSign: 'QL14 • Ngã Sáu • TP. Buôn Ma Thuột',
+        plateCode: '47A',
+        terrainHint: 'Vòng xoay lớn trung tâm thủ phủ cà phê Tây Nguyên với đất đỏ bazan và những con phố rộng thoáng.',
+        description: 'Buôn Ma Thuột (Đắk Lắk) là đô thị lớn nhất vùng Tây Nguyên, nổi tiếng là thủ phủ cà phê của Việt Nam.',
+        sceneType: 'urban',
+        skyColor: ['#38bdf8', '#fef3c7'],
+        accentColor: '#92400e'
+      },
+      {
+        id: 'bt-muine',
+        name: 'Đường Nguyễn Đình Chiểu - Mũi Né',
+        province: 'Bình Thuận',
+        region: 'CENTRAL',
+        lat: 10.9522,
+        lng: 108.2485,
+        roadSign: 'ĐT706 • Mũi Né • TP. Phan Thiết',
+        plateCode: '86A',
+        terrainHint: 'Cung đường ven biển rợp bóng dừa và cát đỏ cam đặc trưng của vùng duyên hải cực Nam Trung Bộ.',
+        description: 'Mũi Né (Phan Thiết, Bình Thuận) được mệnh danh là thủ đô resort với những đồi cát bay tuyệt đẹp và bãi biển nắng ấm quanh năm.',
+        sceneType: 'coastal',
+        skyColor: ['#0284c7', '#fef08a'],
+        accentColor: '#d97706'
+      },
+      {
+        id: 'na-vinh',
+        name: 'Quảng Trường Hồ Chí Minh - TP. Vinh',
+        province: 'Nghệ An',
+        region: 'CENTRAL',
+        lat: 18.6667,
+        lng: 105.6922,
+        roadSign: 'QL1A • Đường Trường Thi • TP. Vinh',
+        plateCode: '37A',
+        terrainHint: 'Đại lộ rộng lớn với hàng cây xanh thẳng tắp dẫn vào quảng trường trung tâm vùng Bắc Trung Bộ.',
+        description: 'Thành phố Vinh là trung tâm kinh tế, văn hóa của tỉnh Nghệ An và cả vùng Bắc Trung Bộ, cách bãi biển Cửa Lò chỉ 16 km.',
+        sceneType: 'urban',
+        skyColor: ['#38bdf8', '#e0f2fe'],
+        accentColor: '#0f766e'
+      },
+
+      // ==================== MIỀN NAM (10) ====================
+      {
+        id: 'hcm-notredame',
+        name: 'Nhà Thờ Đức Bà - Bưu Điện Sài Gòn',
+        province: 'TP. Hồ Chí Minh',
+        region: 'SOUTH',
+        lat: 10.7798,
+        lng: 106.6990,
+        roadSign: 'Công Xã Paris • Quận 1 • TP.HCM',
+        plateCode: '51A',
+        terrainHint: 'Hai tháp chuông gạch đỏ cao vút giữa quảng trường trung tâm rợp bóng cây sao cổ thụ.',
+        description: 'Nhà thờ Đức Bà và Bưu điện Trung tâm Sài Gòn tại Quận 1 là hai công trình kiến trúc biểu tượng hơn 130 năm tuổi của TP.HCM.',
+        sceneType: 'urban',
+        skyColor: ['#38bdf8', '#e0f2fe'],
+        accentColor: '#991b1b'
+      },
+      {
+        id: 'hcm-benthanh',
+        name: 'Chợ Bến Thành - Vòng Xoay Quách Thị Trang',
+        province: 'TP. Hồ Chí Minh',
+        region: 'SOUTH',
+        lat: 10.7725,
+        lng: 106.6980,
+        roadSign: 'Đường Lê Lợi • Quận 1 • TP.HCM',
+        plateCode: '51A',
+        terrainHint: 'Tháp đồng hồ đặc trưng ở cửa Nam ngôi chợ lịch sử giữa ngã tư đô thị sôi động nhất cả nước.',
+        description: 'Chợ Bến Thành là biểu tượng giao thương sầm uất hơn một thế kỷ của Sài Gòn - TP. Hồ Chí Minh.',
+        sceneType: 'urban',
+        skyColor: ['#60a5fa', '#fef3c7'],
+        accentColor: '#b45309'
+      },
+      {
+        id: 'hcm-nguyenhue',
+        name: 'Phố Đi Bộ Nguyễn Huệ - UBND TP.HCM',
+        province: 'TP. Hồ Chí Minh',
+        region: 'SOUTH',
+        lat: 10.7744,
+        lng: 106.7035,
+        roadSign: 'Đường Nguyễn Huệ • Quận 1 • TP.HCM',
+        plateCode: '51A',
+        terrainHint: 'Đại lộ lát đá granit rộng lớn thẳng tắp nối bến Bạch Đằng với tòa nhà kiến trúc Pháp cổ điển.',
+        description: 'Phố đi bộ Nguyễn Huệ là không gian sinh hoạt cộng đồng, lễ hội và biểu tượng hiện đại ngay trung tâm Quận 1, TP.HCM.',
+        sceneType: 'urban',
+        skyColor: ['#38bdf8', '#dbeafe'],
+        accentColor: '#0284c7'
+      },
+      {
+        id: 'hcm-landmark81',
+        name: 'Khu Đô Thị Vinhomes - Landmark 81',
+        province: 'TP. Hồ Chí Minh',
+        region: 'SOUTH',
+        lat: 10.7950,
+        lng: 106.7218,
+        roadSign: 'Đường Điện Biên Phủ • Q. Bình Thạnh',
+        plateCode: '51A',
+        terrainHint: 'Cụm cao ốc hiện đại ven sông Sài Gòn với tòa tháp cao nhất Việt Nam vươn thẳng lên bầu trời.',
+        description: 'Landmark 81 (Quận Bình Thạnh, TP.HCM) cao 461,2m là tòa nhà cao nhất Việt Nam, lấy cảm hứng từ bó tre truyền thống.',
+        sceneType: 'urban',
+        skyColor: ['#0ea5e9', '#e0f2fe'],
+        accentColor: '#1e293b'
+      },
+      {
+        id: 'vt-baisau',
+        name: 'Đường Thùy Vân - Bãi Sau Vũng Tàu',
+        province: 'Bà Rịa - Vũng Tàu',
+        region: 'SOUTH',
+        lat: 10.3368,
+        lng: 107.0928,
+        roadSign: 'Đường Thùy Vân • TP. Vũng Tàu',
+        plateCode: '72A',
+        terrainHint: 'Cung đường ven biển rộng rãi, bãi cát dài và ngọn núi Nhỏ xanh mướt vươn ra biển Đông.',
+        description: 'Bãi Sau (Thùy Vân) là bãi biển nổi tiếng nhất TP. Vũng Tàu, điểm nghỉ dưỡng quen thuộc của khu vực Đông Nam Bộ.',
+        sceneType: 'coastal',
+        skyColor: ['#0ea5e9', '#bae6fd'],
+        accentColor: '#166534'
+      },
+      {
+        id: 'ct-cairang',
+        name: 'Chợ Nổi Cái Răng - Bến Ninh Kiều',
+        province: 'Cần Thơ',
+        region: 'SOUTH',
+        lat: 10.0342,
+        lng: 105.7875,
+        roadSign: 'Đường Hai Bà Trưng • Q. Ninh Kiều • Cần Thơ',
+        plateCode: '65A',
+        terrainHint: 'Sông nước mênh mông vùng Tây Đô với bến tàu du lịch, ghe xuồng và cầu đi bộ bắc qua rạch.',
+        description: 'Bến Ninh Kiều và Chợ nổi Cái Răng là linh hồn của TP. Cần Thơ - thủ phủ miền Tây sông nước Đồng bằng sông Cửu Long.',
+        sceneType: 'delta',
+        skyColor: ['#38bdf8', '#fef3c7'],
+        accentColor: '#3f6212'
+      },
+      {
+        id: 'vl-mythuan',
+        name: 'Cầu Mỹ Thuận - Sông Tiền',
+        province: 'Vĩnh Long - Tiền Giang',
+        region: 'SOUTH',
+        lat: 10.2719,
+        lng: 105.9011,
+        roadSign: 'QL1A • Cầu Mỹ Thuận • Vĩnh Long',
+        plateCode: '64A',
+        terrainHint: 'Cây cầu dây văng đồ sộ bắc qua dòng sông Tiền rộng lớn, hai bên là vườn cây ăn trái xanh tốt.',
+        description: 'Cầu Mỹ Thuận là cây cầu dây văng đầu tiên của Việt Nam, giữ vai trò huyết mạch nối liền TP.HCM với các tỉnh miền Tây Nam Bộ.',
+        sceneType: 'delta',
+        skyColor: ['#38bdf8', '#dcfce7'],
+        accentColor: '#15803d'
+      },
+      {
+        id: 'ag-longxuyen',
+        name: 'Tượng Đài Bông Lúa - TP. Long Xuyên',
+        province: 'An Giang',
+        region: 'SOUTH',
+        lat: 10.3864,
+        lng: 105.4352,
+        roadSign: 'QL91 • Đường Trần Hưng Đạo • TP. Long Xuyên',
+        plateCode: '67A',
+        terrainHint: 'Đô thị sầm uất ven sông Hậu vùng tứ giác Long Xuyên với kênh rạch và cầu vượt nối liền các phường.',
+        description: 'Long Xuyên (An Giang) là một trong những đô thị lớn và năng động nhất vùng Đồng bằng sông Cửu Long.',
+        sceneType: 'delta',
+        skyColor: ['#38bdf8', '#d9f99d'],
+        accentColor: '#15803d'
+      },
+      {
+        id: 'kg-phuquoc',
+        name: 'Dinh Cậu - Thị Trấn Dương Đông Phú Quốc',
+        province: 'Kiên Giang',
+        region: 'SOUTH',
+        lat: 10.2170,
+        lng: 103.9572,
+        roadSign: 'Đường Võ Thị Sáu • TP. Phú Quốc',
+        plateCode: '68A',
+        terrainHint: 'Cửa biển với ngọn hải đăng, ghềnh đá tự nhiên vươn ra vịnh Thái Lan và hàng tàu cá neo đậu.',
+        description: 'Phú Quốc (Kiên Giang) là hòn đảo lớn nhất Việt Nam, nổi tiếng với biển xanh cát trắng, nước mắm truyền thống và chợ đêm sôi động.',
+        sceneType: 'coastal',
+        skyColor: ['#0ea5e9', '#e0f2fe'],
+        accentColor: '#0d9488'
+      },
+      {
+        id: 'cm-datmui',
+        name: 'Khu Du Lịch Đất Mũi - Cực Nam Tổ Quốc',
+        province: 'Cà Mau',
+        region: 'SOUTH',
+        lat: 8.6061,
+        lng: 104.7219,
+        roadSign: 'Đường Hồ Chí Minh • Km 2436 • Đất Mũi',
+        plateCode: '69A',
+        terrainHint: 'Rừng đước ngập mặn bạt ngàn và điểm cuối cùng trên đất liền của đường Hồ Chí Minh hướng ra biển.',
+        description: 'Đất Mũi (Ngọc Hiển, Cà Mau) là điểm cực Nam trên đất liền của Việt Nam, nơi duy nhất ngắm mặt trời mọc ở biển Đông và lặn ở biển Tây.',
+        sceneType: 'delta',
+        skyColor: ['#0284c7', '#bae6fd'],
+        accentColor: '#065f46'
+      }
+    ];
+
+    // ==================== GAME & MAPILLARY STATE ====================
+    const state = {
+      region: 'ALL',
+      timerLimit: 0, // 0 = unlimited, 60 = 60s, 30 = 30s
+      timeLeft: 0,
+      timerInterval: null,
+
+      // Mapillary Settings (Persisted in localStorage)
+      mlyToken: (localStorage.getItem('vnw_mly_token') || '').trim(),
+      preferPano: localStorage.getItem('vnw_mly_prefer_pano') !== 'false',
+      offlineMode: localStorage.getItem('vnw_mly_offline') === 'true',
+
+      // MapillaryJS Viewer Instance (Initialized ONCE and reused via moveTo)
+      mlyViewer: null,
+      mlyViewerToken: null,
+      activeSourceMode: 'canvas', // 'mly-pano' | 'mly-street' | 'canvas'
+
+      // Round State
+      rounds: [],
+      usedLocationIds: new Set(),
+      currentRoundIndex: 0,
+      currentTrueLatLng: null, // Exact photo coordinates (or landmark coordinates in Canvas mode)
+      totalScore: 0,
+      roundResults: [],
+
+      // Canvas 360° Panning State
+      panX: 0,
+      panY: 0,
+      isDragging: false,
+      dragStartX: 0,
+      dragStartY: 0,
+
+      // Leaflet Maps
+      guessMap: null,
+      guessMarker: null,
+      currentGuessLatLng: null,
+      minimapExpanded: false,
+      resultMap: null,
+      summaryMap: null
+    };
+
+    const VIETNAM_CENTER = [16.0, 107.0];
+    const VIETNAM_BOUNDS = L.latLngBounds(
+      L.latLng(6.5, 100.5),
+      L.latLng(24.5, 117.5)
+    );
+
+    // ==================== DOM REFERENCES ====================
+    const dom = {
+      startModal: document.getElementById('start-modal'),
+      mapillaryModal: document.getElementById('mapillary-modal'),
+      roundResultModal: document.getElementById('round-result-modal'),
+      summaryModal: document.getElementById('summary-modal'),
+      minimapWrapper: document.getElementById('minimap-wrapper'),
+
+      mlyContainer: document.getElementById('mly-viewer-container'),
+      canvasStage: document.getElementById('canvas-stage'),
+      proceduralCanvas: document.getElementById('procedural-canvas'),
+      loadingOverlay: document.getElementById('loading-overlay'),
+      loadingText: document.getElementById('loading-text'),
+
+      hudSourceDot: document.getElementById('hud-source-dot'),
+      hudSourceText: document.getElementById('hud-source-text'),
+      btnSkipLocation: document.getElementById('btn-skip-location'),
+      hudRound: document.getElementById('hud-round'),
+      hudScore: document.getElementById('hud-score'),
+      hudTimerBox: document.getElementById('hud-timer-box'),
+      hudTimer: document.getElementById('hud-timer'),
+      compassNeedle: document.getElementById('compass-needle'),
+      compassReadout: document.getElementById('compass-readout'),
+
+      clueCard: document.getElementById('clue-card'),
+      clueTerrainText: document.getElementById('clue-terrain-text'),
+      clueSignText: document.getElementById('clue-sign-text'),
+
+      btnSubmitGuess: document.getElementById('btn-submit-guess'),
+      btnSubmitLabel: document.getElementById('btn-submit-label'),
+      startTokenStatus: document.getElementById('start-token-status'),
+      toastBox: document.getElementById('toast-box'),
+      toastMessage: document.getElementById('toast-message')
+    };
+
+    // ==================== UTILITIES ====================
+    function showToast(msg) {
+      dom.toastMessage.textContent = msg;
+      dom.toastBox.classList.remove('opacity-0');
+      clearTimeout(dom.toastBox._timeout);
+      dom.toastBox._timeout = setTimeout(() => {
+        dom.toastBox.classList.add('opacity-0');
+      }, 3000);
+    }
+
+    function calculateHaversineKm(lat1, lon1, lat2, lon2) {
+      const R = 6371;
+      const dLat = (lat2 - lat1) * Math.PI / 180;
+      const dLon = (lon2 - lon1) * Math.PI / 180;
+      const a =
+        Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+        Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
+        Math.sin(dLon / 2) * Math.sin(dLon / 2);
+      const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+      return R * c;
+    }
+
+    function formatDistance(km) {
+      if (km < 1) return `${Math.round(km * 1000)} m`;
+      if (km < 10) return `${km.toFixed(2)} km`;
+      return `${Math.round(km).toLocaleString('vi-VN')} km`;
+    }
+
+    function calculateVietnamScore(distanceKm) {
+      if (distanceKm <= 0.15) return 5000;
+      const score = Math.round(5000 * Math.exp(-10 * distanceKm / 1650));
+      return Math.max(0, Math.min(5000, score));
+    }
+
+    function getExplorerRank(totalScore) {
+      if (totalScore >= 23000) return 'Thổ Địa Việt Nam';
+      if (totalScore >= 19000) return 'Phượt Thủ Chuyên Nghiệp';
+      if (totalScore >= 14000) return 'Nhà Thám Hiểm Xuyên Việt';
+      if (totalScore >= 8500) return 'Du Khách Tò Mò';
+      return 'Lữ Khách Tập Sự';
+    }
+
+    function updateCompassUI(bearingDeg) {
+      const heading = ((Math.round(bearingDeg) % 360) + 360) % 360;
+      const dirs = ['BẮC', 'ĐÔNG BẮC', 'ĐÔNG', 'ĐÔNG NAM', 'NAM', 'TÂY NAM', 'TÂY', 'TÂY BẮC'];
+      const dirLabel = dirs[Math.round(heading / 45) % 8];
+      dom.compassReadout.textContent = `${dirLabel} • ${String(heading).padStart(3, '0')}°`;
+      dom.compassNeedle.style.transform = `rotate(${heading - 45}deg)`;
+    }
+
+    function updateSourceBadge(mode) {
+      state.activeSourceMode = mode;
+      if (mode === 'mly-pano') {
+        dom.hudSourceDot.className = 'w-2 h-2 rounded-full bg-emerald-400 animate-pulse';
+        dom.hudSourceText.textContent = 'Mapillary 360°';
+        dom.btnSkipLocation.classList.add('hidden');
+        dom.btnSkipLocation.classList.remove('flex');
+      } else if (mode === 'mly-street') {
+        dom.hudSourceDot.className = 'w-2 h-2 rounded-full bg-sky-400';
+        dom.hudSourceText.textContent = 'Mapillary Street';
+        dom.btnSkipLocation.classList.add('hidden');
+        dom.btnSkipLocation.classList.remove('flex');
+      } else {
+        dom.hudSourceDot.className = 'w-2 h-2 rounded-full bg-amber-400';
+        dom.hudSourceText.textContent = 'Mô phỏng Canvas';
+      }
+    }
+
+    function syncStartTokenStatusUI() {
+      if (state.offlineMode) {
+        dom.startTokenStatus.textContent = 'Chế độ Mô phỏng Canvas (Offline)';
+        dom.startTokenStatus.className = 'text-[11px] text-center font-semibold text-amber-300';
+      } else if (state.mlyToken) {
+        dom.startTokenStatus.textContent = 'Đã lưu Token Mapillary • Sẵn sàng tải ảnh thật';
+        dom.startTokenStatus.className = 'text-[11px] text-center font-semibold text-emerald-400';
+      } else {
+        dom.startTokenStatus.textContent = 'Chưa cài Token - Đang dùng Mô phỏng';
+        dom.startTokenStatus.className = 'text-[11px] text-center font-medium text-slate-400';
+      }
+    }
+
+    // ==================== MAPILLARY API v4: SMART 3-STEP FETCHER ====================
+    /**
+     * Queries Mapillary Graph API v4 strictly keeping bbox area < 0.01 sq deg:
+     * Step 1: ±0.008 deg with is_pano=true (if preferPano)
+     * Step 2: ±0.025 deg with is_pano=true (if preferPano)
+     * Step 3: ±0.015 deg any street-level photo (standard fallback)
+     */
+    async function fetchMapillaryImage(lat, lon, token, preferPano = true) {
+      const cleanToken = (token || '').trim();
+      if (!cleanToken) throw new Error('MISSING_TOKEN');
+
+      const steps = [];
+      if (preferPano) {
+        steps.push({ delta: 0.008, panoOnly: true });
+        steps.push({ delta: 0.025, panoOnly: true });
+      }
+      steps.push({ delta: 0.015, panoOnly: false });
+
+      for (const step of steps) {
+        const minLon = (lon - step.delta).toFixed(6);
+        const minLat = (lat - step.delta).toFixed(6);
+        const maxLon = (lon + step.delta).toFixed(6);
+        const maxLat = (lat + step.delta).toFixed(6);
+
+        let url =
+          `https://graph.mapillary.com/images?access_token=${encodeURIComponent(cleanToken)}` +
+          `&fields=id,computed_geometry,geometry,is_pano,compass_angle` +
+          `&bbox=${minLon},${minLat},${maxLon},${maxLat}&limit=10`;
+
+        if (step.panoOnly) {
+          url += '&is_pano=true';
+        }
+
+        const resp = await fetch(url);
+        if (!resp.ok) {
+          let errMsg = `HTTP_${resp.status}`;
+          try {
+            const errJson = await resp.json();
+            if (errJson && errJson.error && errJson.error.message) {
+              errMsg = errJson.error.message;
+            }
+          } catch (_) {}
+          const err = new Error(errMsg);
+          err.status = resp.status;
+          throw err;
+        }
+
+        const json = await resp.json();
+        if (json && Array.isArray(json.data) && json.data.length > 0) {
+          // Pick a random image from the top results for variety
+          const picked = json.data[Math.floor(Math.random() * Math.min(json.data.length, 5))];
+          const coords =
+            (picked.computed_geometry && picked.computed_geometry.coordinates) ||
+            (picked.geometry && picked.geometry.coordinates);
+
+          // GeoJSON is [lon, lat] -> convert to Leaflet [lat, lon]
+          const photoLat = coords ? coords[1] : lat;
+          const photoLng = coords ? coords[0] : lon;
+
+          return {
+            id: picked.id,
+            lat: photoLat,
+            lng: photoLng,
+            isPano: Boolean(picked.is_pano),
+            compassAngle: picked.compass_angle || 0
+          };
+        }
+      }
+
+      return null; // No coverage found at this spot
+    }
+
+    /**
+     * Initializes MapillaryJS Viewer ONCE and reuses it via viewer.moveTo(imageId)
+     */
+    async function showMapillaryViewer(imageId, token) {
+      if (typeof mapillary === 'undefined' || !mapillary.Viewer) {
+        throw new Error('MAPILLARY_JS_NOT_LOADED');
+      }
+
+      dom.canvasStage.classList.add('hidden');
+      dom.mlyContainer.classList.remove('hidden');
+
+      // If token changed, recreate viewer cleanly
+      if (state.mlyViewer && state.mlyViewerToken !== token) {
+        try {
+          state.mlyViewer.remove();
+        } catch (_) {}
+        state.mlyViewer = null;
+      }
+
+      if (!state.mlyViewer) {
+        state.mlyViewerToken = token;
+        state.mlyViewer = new mapillary.Viewer({
+          accessToken: token,
+          container: 'mly-viewer-container',
+          imageId: imageId,
+          component: {
+            cover: false,
+            bearing: false
+          }
+        });
+
+        // Sync top compass bar with Mapillary camera bearing
+        state.mlyViewer.on('bearing', (event) => {
+          if (event && typeof event.bearing === 'number') {
+            updateCompassUI(event.bearing);
+          }
+        });
+      } else {
+        await state.mlyViewer.moveTo(imageId);
+      }
+
+      setTimeout(() => {
+        if (state.mlyViewer) state.mlyViewer.resize();
+      }, 150);
+    }
+
+    // ==================== PROCEDURAL 360° CANVAS FALLBACK ====================
+    function renderProceduralScene(loc) {
+      if (!loc) return;
+      const canvas = dom.proceduralCanvas;
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const w = dom.canvasStage.clientWidth || window.innerWidth;
+      const h = dom.canvasStage.clientHeight || window.innerHeight;
+
+      if (canvas.width !== w * dpr || canvas.height !== h * dpr) {
+        canvas.width = w * dpr;
+        canvas.height = h * dpr;
+      }
+
+      const ctx = canvas.getContext('2d');
+      ctx.save();
+      ctx.scale(dpr, dpr);
+
+      const horizonY = h * 0.56 + state.panY * 0.45;
+      const shift = state.panX * 0.65;
+
+      // 1. Sky Gradient
+      const skyGrad = ctx.createLinearGradient(0, 0, 0, horizonY);
+      skyGrad.addColorStop(0, loc.skyColor[0]);
+      skyGrad.addColorStop(1, loc.skyColor[1]);
+      ctx.fillStyle = skyGrad;
+      ctx.fillRect(0, 0, w, h);
+
+      // Sun
+      const sunX = ((w * 0.72 + shift * 0.2) % (w + 200) + (w + 200)) % (w + 200) - 100;
+      const sunGrad = ctx.createRadialGradient(sunX, horizonY * 0.35, 8, sunX, horizonY * 0.35, 110);
+      sunGrad.addColorStop(0, 'rgba(255, 251, 235, 0.95)');
+      sunGrad.addColorStop(0.4, 'rgba(254, 240, 138, 0.35)');
+      sunGrad.addColorStop(1, 'rgba(254, 240, 138, 0)');
+      ctx.fillStyle = sunGrad;
+      ctx.beginPath();
+      ctx.arc(sunX, horizonY * 0.35, 110, 0, Math.PI * 2);
+      ctx.fill();
+
+      // 2. Regional Scenery
+      if (loc.sceneType === 'mountain') {
+        for (let layer = 0; layer < 2; layer++) {
+          ctx.fillStyle = layer === 0 ? 'rgba(51, 65, 85, 0.55)' : loc.accentColor;
+          ctx.beginPath();
+          ctx.moveTo(0, horizonY + 10);
+          for (let x = -120; x <= w + 120; x += 40) {
+            const worldX = x - shift * (layer === 0 ? 0.25 : 0.45);
+            const peak =
+              Math.sin(worldX * 0.008 + layer) * 65 +
+              Math.cos(worldX * 0.021) * 35 +
+              (layer === 0 ? 85 : 55);
+            ctx.lineTo(x, horizonY - Math.max(15, peak));
+          }
+          ctx.lineTo(w, horizonY + 10);
+          ctx.closePath();
+          ctx.fill();
+        }
+      } else if (loc.sceneType === 'coastal') {
+        const seaGrad = ctx.createLinearGradient(0, horizonY - 25, 0, horizonY + 40);
+        seaGrad.addColorStop(0, '#0284c7');
+        seaGrad.addColorStop(1, '#0d9488');
+        ctx.fillStyle = seaGrad;
+        ctx.fillRect(0, horizonY - 24, w, 65);
+
+        ctx.fillStyle = loc.accentColor;
+        ctx.beginPath();
+        const islandX = ((w * 0.3 + shift * 0.35) % (w + 300) + (w + 300)) % (w + 300) - 150;
+        ctx.ellipse(islandX, horizonY - 22, 130, 26, 0, Math.PI, 0);
+        ctx.fill();
+      } else if (loc.sceneType === 'oldtown') {
+        // Hoi An Yellow Shophouses & Lanterns
+        for (let i = -3; i < 20; i++) {
+          const bw = 64;
+          const bx = ((i * bw + shift * 0.5) % (w + 260) + (w + 260)) % (w + 260) - 100;
+          const bh = 78 + ((Math.abs(i * 19) % 3) * 18);
+          ctx.fillStyle = '#eab308';
+          ctx.fillRect(bx, horizonY - bh, bw - 2, bh);
+          ctx.fillStyle = '#7c2d12';
+          ctx.fillRect(bx - 2, horizonY - bh - 12, bw + 2, 14);
+          // Red lantern
+          ctx.fillStyle = '#ef4444';
+          ctx.beginPath();
+          ctx.arc(bx + bw / 2, horizonY - bh + 22, 7, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      } else if (loc.sceneType === 'urban') {
+        const colors = ['#991b1b', '#b45309', '#475569', '#0f766e', '#7c2d12', '#1e293b'];
+        for (let i = -4; i < 22; i++) {
+          const bw = 54;
+          const bx = ((i * bw + shift * 0.5) % (w + 260) + (w + 260)) % (w + 260) - 100;
+          const bh = 68 + ((Math.abs(i * 37) % 5) * 24);
+          ctx.fillStyle = colors[Math.abs(i) % colors.length];
+          ctx.fillRect(bx, horizonY - bh, bw - 3, bh);
+          ctx.fillStyle = 'rgba(254, 243, 199, 0.7)';
+          for (let wy = horizonY - bh + 12; wy < horizonY - 14; wy += 18) {
+            ctx.fillRect(bx + 10, wy, 10, 10);
+            ctx.fillRect(bx + 28, wy, 10, 10);
+          }
+        }
+      } else {
+        // Mekong Delta Palms & River
+        ctx.fillStyle = '#365314';
+        ctx.fillRect(0, horizonY - 16, w, 24);
+        for (let i = -3; i < 18; i++) {
+          const tx = ((i * 85 + shift * 0.45) % (w + 240) + (w + 240)) % (w + 240) - 80;
+          ctx.strokeStyle = '#3f2e21';
+          ctx.lineWidth = 4;
+          ctx.beginPath();
+          ctx.moveTo(tx, horizonY - 6);
+          ctx.quadraticCurveTo(tx + 8, horizonY - 38, tx + 2, horizonY - 62);
+          ctx.stroke();
+          ctx.fillStyle = '#15803d';
+          for (let a = 0; a < 5; a++) {
+            const ang = (a - 2) * 0.55;
+            ctx.beginPath();
+            ctx.ellipse(tx + 2 + Math.cos(ang) * 14, horizonY - 62 + Math.sin(ang) * 8, 16, 4, ang, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+      }
+
+      // 3. Ground & Road
+      const groundGrad = ctx.createLinearGradient(0, horizonY, 0, h);
+      groundGrad.addColorStop(0, loc.sceneType === 'delta' ? '#3f6212' : '#1e293b');
+      groundGrad.addColorStop(1, '#0f172a');
+      ctx.fillStyle = groundGrad;
+      ctx.fillRect(0, horizonY, w, h - horizonY);
+
+      const vanishX = w * 0.5 + (shift * 0.15);
+      ctx.fillStyle = '#334155';
+      ctx.beginPath();
+      ctx.moveTo(vanishX - 24, horizonY);
+      ctx.lineTo(vanishX + 24, horizonY);
+      ctx.lineTo(w * 0.92, h);
+      ctx.lineTo(w * 0.08, h);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.strokeStyle = '#facc15';
+      ctx.lineWidth = 4;
+      ctx.setLineDash([22, 18]);
+      ctx.beginPath();
+      ctx.moveTo(vanishX, horizonY + 4);
+      ctx.lineTo(w * 0.5, h);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // 4. Vietnamese Highway Milestone Pillar (Cột mốc Quốc lộ Đỏ - Trắng)
+      const pillarX = w * 0.76 + (shift * 0.12);
+      const pillarY = h * 0.76;
+      const pw = 58;
+      const ph = 96;
+
+      ctx.fillStyle = 'rgba(0,0,0,0.45)';
+      ctx.beginPath();
+      ctx.ellipse(pillarX + pw / 2, pillarY + ph + 3, 38, 9, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = '#f8fafc';
+      ctx.beginPath();
+      ctx.roundRect(pillarX, pillarY, pw, ph, [14, 14, 4, 4]);
+      ctx.fill();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = '#cbd5e1';
+      ctx.stroke();
+
+      ctx.fillStyle = '#dc2626';
+      ctx.beginPath();
+      ctx.roundRect(pillarX, pillarY, pw, 28, [14, 14, 0, 0]);
+      ctx.fill();
+
+      const roadCode = loc.roadSign.split('•')[0].trim().slice(0, 7);
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 11px "JetBrains Mono", monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText(roadCode, pillarX + pw / 2, pillarY + 18);
+
+      ctx.fillStyle = '#0f172a';
+      ctx.font = 'bold 11px "JetBrains Mono", monospace';
+      ctx.fillText('VIỆT NAM', pillarX + pw / 2, pillarY + 52);
+
+      ctx.fillStyle = '#dc2626';
+      ctx.font = 'bold 11px "JetBrains Mono", monospace';
+      ctx.fillText(`BS: ${loc.plateCode}`, pillarX + pw / 2, pillarY + 76);
+
+      ctx.restore();
+      updateCompassUI(-state.panX / 4);
+    }
+
+    function activateCanvasFallback(loc, showSkipBtn = false) {
+      dom.mlyContainer.classList.add('hidden');
+      dom.canvasStage.classList.remove('hidden');
+      state.currentTrueLatLng = { lat: loc.lat, lng: loc.lng };
+      updateSourceBadge('canvas');
+
+      if (showSkipBtn) {
+        dom.btnSkipLocation.classList.remove('hidden');
+        dom.btnSkipLocation.classList.add('flex');
+      } else {
+        dom.btnSkipLocation.classList.add('hidden');
+        dom.btnSkipLocation.classList.remove('flex');
+      }
+
+      renderProceduralScene(loc);
+    }
+
+    // ==================== LOAD ROUND LOCATION ====================
+    async function loadRoundLocation(loc) {
+      state.panX = 0;
+      state.panY = 0;
+      dom.clueCard.classList.add('hidden');
+      dom.clueTerrainText.textContent = loc.terrainHint;
+      dom.clueSignText.textContent = `${loc.roadSign} • Biển số xe: ${loc.plateCode}`;
+
+      // If Offline Mode or no token -> Canvas immediately
+      if (state.offlineMode || !state.mlyToken) {
+        activateCanvasFallback(loc, false);
+        return;
+      }
+
+      // Fetch real Mapillary street-level image
+      dom.loadingOverlay.classList.remove('hidden');
+      dom.loadingText.textContent = 'Đang tìm ảnh đường phố Mapillary...';
+
+      try {
+        const photo = await fetchMapillaryImage(loc.lat, loc.lng, state.mlyToken, state.preferPano);
+        if (!photo) {
+          dom.loadingOverlay.classList.add('hidden');
+          showToast('Điểm này chưa có ảnh Mapillary, tạm dùng Mô phỏng Canvas (hoặc bấm Đổi địa điểm).');
+          activateCanvasFallback(loc, true);
+          return;
+        }
+
+        // Update exact target coordinates to match the actual street photo
+        state.currentTrueLatLng = { lat: photo.lat, lng: photo.lng };
+
+        await showMapillaryViewer(photo.id, state.mlyToken);
+        updateSourceBadge(photo.isPano ? 'mly-pano' : 'mly-street');
+        updateCompassUI(photo.compassAngle || 0);
+        dom.loadingOverlay.classList.add('hidden');
+      } catch (err) {
+        console.warn('Mapillary error:', err);
+        dom.loadingOverlay.classList.add('hidden');
+        showToast('Không thể tải ảnh Mapillary (kiểm tra Token/mạng). Chuyển sang Mô phỏng Canvas.');
+        activateCanvasFallback(loc, true);
+      }
+    }
+
+    // ==================== LEAFLET GUESS MINIMAP ====================
+    function initGuessMap() {
+      if (state.guessMap) return;
+
+      state.guessMap = L.map('guess-map', {
+        center: VIETNAM_CENTER,
+        zoom: 5,
+        minZoom: 4,
+        maxZoom: 18,
+        maxBounds: VIETNAM_BOUNDS,
+        maxBoundsViscosity: 0.85,
+        zoomControl: false
+      });
+
+      L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
+        attribution: '&copy; OpenStreetMap &copy; CARTO',
+        subdomains: 'abcd',
+        maxZoom: 19
+      }).addTo(state.guessMap);
+
+      state.guessMap.on('click', (e) => placeGuessMarker(e.latlng));
+
+      const resizeObserver = new ResizeObserver(() => {
+        if (state.guessMap) state.guessMap.invalidateSize({ animate: false });
+      });
+      resizeObserver.observe(dom.minimapWrapper);
+    }
+
+    function createCustomPinIcon(colorHex, ringColorHex) {
+      return L.divIcon({
+        className: 'custom-guess-pin',
+        html: `
+          <div style="position:relative;width:30px;height:30px;display:flex;align-items:center;justify-content:center;">
+            <span class="pin-pulse-ring" style="position:absolute;width:26px;height:26px;border-radius:9999px;background:${ringColorHex};"></span>
+            <div style="position:relative;width:22px;height:22px;border-radius:9999px;background:${colorHex};border:3px solid #ffffff;box-shadow:0 4px 12px rgba(0,0,0,0.55);display:flex;align-items:center;justify-content:center;">
+              <div style="width:6px;height:6px;border-radius:9999px;background:#ffffff;"></div>
+            </div>
+          </div>
+        `,
+        iconSize: [30, 30],
+        iconAnchor: [15, 15]
+      });
+    }
+
+    function placeGuessMarker(latlng) {
+      state.currentGuessLatLng = latlng;
+
+      if (!state.guessMarker) {
+        state.guessMarker = L.marker(latlng, {
+          icon: createCustomPinIcon('#f43f5e', 'rgba(244, 63, 94, 0.45)'),
+          draggable: true
+        }).addTo(state.guessMap);
+        state.guessMarker.on('dragend', (ev) => {
+          state.currentGuessLatLng = ev.target.getLatLng();
+        });
+      } else {
+        state.guessMarker.setLatLng(latlng);
+      }
+
+      dom.btnSubmitGuess.disabled = false;
+      dom.btnSubmitGuess.className =
+        'w-full py-2.5 px-4 rounded-xl font-extrabold text-xs sm:text-sm tracking-wide uppercase transition-all flex items-center justify-center gap-2 bg-gradient-to-r from-emerald-500 to-teal-400 hover:brightness-110 text-slate-950 shadow-lg shadow-emerald-500/25 cursor-pointer active:scale-[0.98]';
+      dom.btnSubmitLabel.textContent = 'XÁC NHẬN DỰ ĐOÁN';
+    }
+
+    function resetGuessMapForNewRound() {
+      state.currentGuessLatLng = null;
+      if (state.guessMarker && state.guessMap) {
+        state.guessMap.removeLayer(state.guessMarker);
+        state.guessMarker = null;
+      }
+      if (state.guessMap) {
+        state.guessMap.setView(VIETNAM_CENTER, 5, { animate: false });
+        setTimeout(() => state.guessMap.invalidateSize(), 120);
+      }
+      dom.btnSubmitGuess.disabled = true;
+      dom.btnSubmitGuess.className =
+        'w-full py-2.5 px-4 rounded-xl font-extrabold text-xs sm:text-sm tracking-wide uppercase transition-all flex items-center justify-center gap-2 bg-slate-800 text-slate-400 cursor-not-allowed';
+      dom.btnSubmitLabel.textContent = 'Chạm lên bản đồ để chọn vị trí';
+    }
+
+    // ==================== GAME FLOW ====================
+    function getPoolForRegion(region) {
+      return region === 'ALL'
+        ? VIETNAM_LOCATIONS
+        : VIETNAM_LOCATIONS.filter((item) => item.region === region);
+    }
+
+    function selectRoundsForRegion(region) {
+      const shuffled = [...getPoolForRegion(region)];
+      for (let i = shuffled.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+      }
+      return shuffled.slice(0, 5);
+    }
+
+    function startNewGame() {
+      state.rounds = selectRoundsForRegion(state.region);
+      state.usedLocationIds = new Set(state.rounds.map((r) => r.id));
+      state.currentRoundIndex = 0;
+      state.totalScore = 0;
+      state.roundResults = [];
+
+      dom.startModal.classList.add('hidden');
+      dom.summaryModal.classList.add('hidden');
+      dom.roundResultModal.classList.add('hidden');
+
+      initGuessMap();
+      startRound(0);
+    }
+
+    function startRound(index) {
+      state.currentRoundIndex = index;
+      const loc = state.rounds[index];
+
+      dom.hudRound.textContent = `${index + 1} / 5`;
+      dom.hudScore.textContent = state.totalScore.toLocaleString('vi-VN');
+
+      resetGuessMapForNewRound();
+      loadRoundLocation(loc);
+      startRoundTimer();
+    }
+
+    function skipCurrentLocation() {
+      const pool = getPoolForRegion(state.region).filter((l) => !state.usedLocationIds.has(l.id));
+      if (pool.length === 0) {
+        showToast('Đã hết địa điểm dự phòng trong khu vực này.');
+        return;
+      }
+      const nextLoc = pool[Math.floor(Math.random() * pool.length)];
+      state.usedLocationIds.add(nextLoc.id);
+      state.rounds[state.currentRoundIndex] = nextLoc;
+      loadRoundLocation(nextLoc);
+    }
+
+    function startRoundTimer() {
+      clearInterval(state.timerInterval);
+      if (!state.timerLimit || state.timerLimit <= 0) {
+        dom.hudTimerBox.classList.add('hidden');
+        return;
+      }
+
+      dom.hudTimerBox.classList.remove('hidden');
+      state.timeLeft = state.timerLimit;
+      updateTimerDisplay();
+
+      state.timerInterval = setInterval(() => {
+        state.timeLeft -= 1;
+        updateTimerDisplay();
+        if (state.timeLeft <= 0) {
+          clearInterval(state.timerInterval);
+          handleTimeoutSubmission();
+        }
+      }, 1000);
+    }
+
+    function updateTimerDisplay() {
+      const mins = Math.floor(Math.max(0, state.timeLeft) / 60);
+      const secs = Math.max(0, state.timeLeft) % 60;
+      dom.hudTimer.textContent = `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+      if (state.timeLeft <= 10) {
+        dom.hudTimer.classList.remove('text-emerald-400');
+        dom.hudTimer.classList.add('text-rose-400', 'animate-pulse');
+      } else {
+        dom.hudTimer.classList.add('text-emerald-400');
+        dom.hudTimer.classList.remove('text-rose-400', 'animate-pulse');
+      }
+    }
+
+    function handleTimeoutSubmission() {
+      showToast('Hết giờ! Hệ thống tự động chốt kết quả vòng này.');
+      if (state.currentGuessLatLng) {
+        submitGuess();
+      } else {
+        const actualLoc = state.rounds[state.currentRoundIndex];
+        const trueCoords = state.currentTrueLatLng || { lat: actualLoc.lat, lng: actualLoc.lng };
+        state.roundResults.push({
+          location: actualLoc,
+          trueCoords,
+          guessLatLng: null,
+          distanceKm: null,
+          points: 0
+        });
+        showRoundResultModal(actualLoc, trueCoords, null, null, 0);
+      }
+    }
+
+    function submitGuess() {
+      if (!state.currentGuessLatLng) return;
+      clearInterval(state.timerInterval);
+
+      const actualLoc = state.rounds[state.currentRoundIndex];
+      const trueCoords = state.currentTrueLatLng || { lat: actualLoc.lat, lng: actualLoc.lng };
+      const guessLat = state.currentGuessLatLng.lat;
+      const guessLng = state.currentGuessLatLng.lng;
+
+      const distanceKm = calculateHaversineKm(guessLat, guessLng, trueCoords.lat, trueCoords.lng);
+      const points = calculateVietnamScore(distanceKm);
+
+      state.totalScore += points;
+      dom.hudScore.textContent = state.totalScore.toLocaleString('vi-VN');
+
+      state.roundResults.push({
+        location: actualLoc,
+        trueCoords,
+        guessLatLng: { lat: guessLat, lng: guessLng },
+        distanceKm,
+        points
+      });
+
+      showRoundResultModal(actualLoc, trueCoords, { lat: guessLat, lng: guessLng }, distanceKm, points);
+    }
+
+    function showRoundResultModal(actualLoc, trueCoords, guessLatLng, distanceKm, points) {
+      dom.roundResultModal.classList.remove('hidden');
+
+      document.getElementById('res-province-tag').textContent = `Tỉnh / Thành phố: ${actualLoc.province}`;
+      document.getElementById('res-location-name').textContent = actualLoc.name;
+      document.getElementById('res-distance').textContent =
+        distanceKm === null ? 'Chưa chọn vị trí' : formatDistance(distanceKm);
+      document.getElementById('res-points').textContent = `+${points.toLocaleString('vi-VN')}`;
+      document.getElementById('res-description').textContent = actualLoc.description;
+
+      const pct = Math.round((points / 5000) * 100);
+      document.getElementById('res-accuracy-pct').textContent = `${pct}%`;
+
+      const scoreBar = document.getElementById('res-score-bar');
+      scoreBar.style.width = '0%';
+      setTimeout(() => {
+        scoreBar.style.width = `${pct}%`;
+      }, 100);
+
+      const isLastRound = state.currentRoundIndex >= 4;
+      document.getElementById('btn-next-round-text').textContent = isLastRound
+        ? 'XEM TỔNG KẾT HÀNH TRÌNH'
+        : `SANG VÒNG ${state.currentRoundIndex + 2} / 5`;
+
+      setTimeout(() => {
+        if (state.resultMap) {
+          state.resultMap.remove();
+          state.resultMap = null;
+        }
+        state.resultMap = L.map('result-map', {
+          center: [trueCoords.lat, trueCoords.lng],
+          zoom: 7,
+          zoomControl: true
+        });
+
+        L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
+          attribution: '&copy; OpenStreetMap &copy; CARTO',
+          subdomains: 'abcd'
+        }).addTo(state.resultMap);
+
+        L.marker([trueCoords.lat, trueCoords.lng], {
+          icon: createCustomPinIcon('#10b981', 'rgba(16, 185, 129, 0.45)')
+        })
+          .addTo(state.resultMap)
+          .bindPopup(`<b>Vị trí thực tế:</b><br>${actualLoc.name} (${actualLoc.province})`)
+          .openPopup();
+
+        if (guessLatLng) {
+          L.marker([guessLatLng.lat, guessLatLng.lng], {
+            icon: createCustomPinIcon('#f43f5e', 'rgba(244, 63, 94, 0.45)')
+          })
+            .addTo(state.resultMap)
+            .bindPopup('<b>Vị trí bạn dự đoán</b>');
+
+          const line = L.polyline(
+            [
+              [guessLatLng.lat, guessLatLng.lng],
+              [trueCoords.lat, trueCoords.lng]
+            ],
+            {
+              color: '#fbbf24',
+              weight: 3.5,
+              dashArray: '8, 8',
+              opacity: 0.95
+            }
+          ).addTo(state.resultMap);
+
+          state.resultMap.fitBounds(line.getBounds(), { padding: [55, 55], maxZoom: 12 });
+        } else {
+          state.resultMap.setView([trueCoords.lat, trueCoords.lng], 8);
+        }
+      }, 80);
+    }
+
+    function showFinalSummaryModal() {
+      dom.roundResultModal.classList.add('hidden');
+      dom.summaryModal.classList.remove('hidden');
+
+      document.getElementById('sum-total-score').textContent = state.totalScore.toLocaleString('vi-VN');
+      document.getElementById('sum-rank-title').textContent = getExplorerRank(state.totalScore);
+
+      const listEl = document.getElementById('summary-rounds-list');
+      listEl.innerHTML = '';
+
+      state.roundResults.forEach((res, idx) => {
+        const row = document.createElement('div');
+        row.className =
+          'flex items-center justify-between gap-2 bg-slate-950/75 border border-white/10 px-3.5 py-2.5 rounded-2xl text-xs sm:text-sm';
+        row.innerHTML = `
+          <div class="flex items-center gap-2.5 min-w-0">
+            <span class="w-6 h-6 rounded-lg bg-emerald-500/20 border border-emerald-400/30 text-emerald-300 font-mono font-bold text-xs flex items-center justify-center shrink-0">
+              ${idx + 1}
+            </span>
+            <div class="truncate">
+              <div class="font-bold text-white truncate">${res.location.name}</div>
+              <div class="text-[11px] text-slate-400">${res.location.province}</div>
+            </div>
+          </div>
+          <div class="text-right shrink-0">
+            <div class="font-mono font-bold text-amber-400">${res.points.toLocaleString('vi-VN')} đ</div>
+            <div class="font-mono text-[11px] text-slate-400">
+              ${res.distanceKm === null ? 'Hết giờ' : formatDistance(res.distanceKm)}
+            </div>
+          </div>
+        `;
+        listEl.appendChild(row);
+      });
+
+      setTimeout(() => {
+        if (state.summaryMap) {
+          state.summaryMap.remove();
+          state.summaryMap = null;
+        }
+        state.summaryMap = L.map('summary-map', {
+          center: VIETNAM_CENTER,
+          zoom: 5
+        });
+
+        L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
+          attribution: '&copy; OpenStreetMap &copy; CARTO',
+          subdomains: 'abcd'
+        }).addTo(state.summaryMap);
+
+        const allPoints = [];
+        state.roundResults.forEach((res, idx) => {
+          const actualPt = [res.trueCoords.lat, res.trueCoords.lng];
+          allPoints.push(actualPt);
+
+          L.marker(actualPt, {
+            icon: createCustomPinIcon('#10b981', 'rgba(16, 185, 129, 0.35)')
+          })
+            .addTo(state.summaryMap)
+            .bindPopup(`<b>Vòng ${idx + 1}:</b> ${res.location.name}`);
+
+          if (res.guessLatLng) {
+            const guessPt = [res.guessLatLng.lat, res.guessLatLng.lng];
+            allPoints.push(guessPt);
+
+            L.marker(guessPt, {
+              icon: createCustomPinIcon('#f43f5e', 'rgba(244, 63, 94, 0.35)')
+            })
+              .addTo(state.summaryMap)
+              .bindPopup(`<b>Dự đoán Vòng ${idx + 1}</b> (${formatDistance(res.distanceKm)})`);
+
+            L.polyline([guessPt, actualPt], {
+              color: '#fbbf24',
+              weight: 2.5,
+              dashArray: '6, 6',
+              opacity: 0.9
+            }).addTo(state.summaryMap);
+          }
+        });
+
+        if (allPoints.length > 0) {
+          state.summaryMap.fitBounds(L.latLngBounds(allPoints), { padding: [35, 35], maxZoom: 9 });
+        }
+      }, 100);
+    }
+
+    // ==================== MAPILLARY SETTINGS MODAL LOGIC ====================
+    const mlyModalEls = {
+      inputToken: document.getElementById('input-mly-token'),
+      togglePano: document.getElementById('toggle-prefer-pano'),
+      modeBtnMly: document.getElementById('mode-btn-mapillary'),
+      modeBtnOffline: document.getElementById('mode-btn-offline'),
+      testResult: document.getElementById('mly-test-result')
+    };
+
+    let tempOfflineMode = state.offlineMode;
+
+    function syncModalModeButtons() {
+      if (!tempOfflineMode) {
+        mlyModalEls.modeBtnMly.className =
+          'py-2.5 px-3 rounded-xl text-xs font-bold border-2 border-emerald-400 bg-emerald-500/20 text-white transition flex items-center justify-center gap-1.5';
+        mlyModalEls.modeBtnOffline.className =
+          'py-2.5 px-3 rounded-xl text-xs font-bold border border-white/15 bg-white/5 text-slate-300 hover:bg-white/10 transition flex items-center justify-center gap-1.5';
+      } else {
+        mlyModalEls.modeBtnOffline.className =
+          'py-2.5 px-3 rounded-xl text-xs font-bold border-2 border-amber-400 bg-amber-500/20 text-white transition flex items-center justify-center gap-1.5';
+        mlyModalEls.modeBtnMly.className =
+          'py-2.5 px-3 rounded-xl text-xs font-bold border border-white/15 bg-white/5 text-slate-300 hover:bg-white/10 transition flex items-center justify-center gap-1.5';
+      }
+    }
+
+    function openMapillaryModal() {
+      tempOfflineMode = state.offlineMode;
+      mlyModalEls.inputToken.value = state.mlyToken;
+      mlyModalEls.togglePano.checked = state.preferPano;
+      mlyModalEls.testResult.classList.add('hidden');
+      syncModalModeButtons();
+      dom.mapillaryModal.classList.remove('hidden');
+    }
+
+    function showTestResult(isSuccess, htmlMsg) {
+      mlyModalEls.testResult.classList.remove('hidden');
+      if (isSuccess) {
+        mlyModalEls.testResult.className =
+          'rounded-xl p-3 text-xs leading-relaxed border bg-emerald-500/15 border-emerald-400/40 text-emerald-200';
+      } else {
+        mlyModalEls.testResult.className =
+          'rounded-xl p-3 text-xs leading-relaxed border bg-rose-500/15 border-rose-400/40 text-rose-200';
+      }
+      mlyModalEls.testResult.innerHTML = htmlMsg;
+    }
+
+    mlyModalEls.modeBtnMly.addEventListener('click', () => {
+      tempOfflineMode = false;
+      syncModalModeButtons();
+    });
+    mlyModalEls.modeBtnOffline.addEventListener('click', () => {
+      tempOfflineMode = true;
+      syncModalModeButtons();
+    });
+
+    document.getElementById('btn-open-mapillary-modal').addEventListener('click', openMapillaryModal);
+    document.getElementById('btn-hud-mapillary').addEventListener('click', openMapillaryModal);
+    document.getElementById('btn-close-mapillary-modal').addEventListener('click', () => {
+      dom.mapillaryModal.classList.add('hidden');
+    });
+
+    // Test Connection at Hoan Kiem Lake (21.0285, 105.8542)
+    document.getElementById('btn-test-mly').addEventListener('click', async () => {
+      const token = mlyModalEls.inputToken.value.trim();
+      mlyModalEls.inputToken.value = token;
+
+      if (!token) {
+        showTestResult(false, '<b>Thiếu Token:</b> Vui lòng dán Mapillary Client Token vào ô phía trên trước khi kiểm tra.');
+        return;
+      }
+      if (!token.startsWith('MLY|')) {
+        showTestResult(
+          false,
+          '<b>Sai định dạng Token:</b> Mapillary Client Token phải bắt đầu bằng <code class="font-mono text-amber-300">MLY|</code>. Hãy kiểm tra lại xem bạn có copy nhầm App Secret không.'
+        );
+        return;
+      }
+
+      showTestResult(true, '<i class="fa-solid fa-spinner fa-spin mr-1.5"></i> Đang kết nối tới Mapillary Graph API tại Hồ Gươm (Hà Nội)...');
+
+      try {
+        const photo = await fetchMapillaryImage(21.0285, 105.8542, token, mlyModalEls.togglePano.checked);
+        if (photo) {
+          showTestResult(
+            true,
+            `<i class="fa-solid fa-circle-check text-emerald-400 mr-1"></i> <b>Kết nối thành công!</b><br>` +
+            `Tìm thấy ảnh ${photo.isPano ? '<b>360° Panorama</b>' : '<b>Street-Level</b>'} tại Hồ Gươm.<br>` +
+            `ID: <code class="font-mono">${photo.id}</code> • Tọa độ: <code class="font-mono">${photo.lat.toFixed(5)}, ${photo.lng.toFixed(5)}</code>`
+          );
+        } else {
+          showTestResult(false, 'Token hợp lệ nhưng không tìm thấy ảnh trong vùng kiểm tra. Hãy thử tắt tùy chọn "Ưu tiên ảnh 360°".');
+        }
+      } catch (err) {
+        if (err.status === 401 || err.status === 400) {
+          showTestResult(
+            false,
+            `<b>Token không hợp lệ (${err.status}):</b> Mapillary từ chối mã này. Hãy vào Developer Dashboard tạo lại Client Token có quyền <b>Read</b>.`
+          );
+        } else {
+          showTestResult(
+            false,
+            `<b>Lỗi mạng hoặc CORS:</b> Không thể gọi tới <code class="font-mono">graph.mapillary.com</code> (${err.message}). Hãy kiểm tra kết nối Internet hoặc tắt trình chặn quảng cáo.`
+          );
+        }
+      }
+    });
+
+    document.getElementById('btn-clear-mly-token').addEventListener('click', () => {
+      mlyModalEls.inputToken.value = '';
+      state.mlyToken = '';
+      localStorage.removeItem('vnw_mly_token');
+      syncStartTokenStatusUI();
+      showTestResult(true, 'Đã xóa Token. Game sẽ dùng chế độ Mô phỏng Canvas.');
+    });
+
+    document.getElementById('btn-save-mly-settings').addEventListener('click', () => {
+      const cleanToken = mlyModalEls.inputToken.value.trim();
+      state.mlyToken = cleanToken;
+      state.preferPano = mlyModalEls.togglePano.checked;
+      state.offlineMode = tempOfflineMode;
+
+      if (cleanToken) localStorage.setItem('vnw_mly_token', cleanToken);
+      else localStorage.removeItem('vnw_mly_token');
+
+      localStorage.setItem('vnw_mly_prefer_pano', String(state.preferPano));
+      localStorage.setItem('vnw_mly_offline', String(state.offlineMode));
+
+      syncStartTokenStatusUI();
+      dom.mapillaryModal.classList.add('hidden');
+      showToast('Đã lưu cài đặt Mapillary API!');
+
+      // If currently playing a round, immediately reload the view with new settings
+      if (dom.startModal.classList.contains('hidden') && state.rounds[state.currentRoundIndex]) {
+        loadRoundLocation(state.rounds[state.currentRoundIndex]);
+      }
+    });
+
+    // ==================== EVENT LISTENERS ====================
+    // Canvas 360° Dragging
+    dom.canvasStage.addEventListener('pointerdown', (e) => {
+      state.isDragging = true;
+      state.dragStartX = e.clientX - state.panX;
+      state.dragStartY = e.clientY - state.panY;
+      dom.canvasStage.setPointerCapture(e.pointerId);
+    });
+
+    dom.canvasStage.addEventListener('pointermove', (e) => {
+      if (!state.isDragging) return;
+      state.panX = e.clientX - state.dragStartX;
+      state.panY = Math.max(-120, Math.min(120, e.clientY - state.dragStartY));
+      renderProceduralScene(state.rounds[state.currentRoundIndex]);
+    });
+
+    const stopCanvasDrag = () => { state.isDragging = false; };
+    dom.canvasStage.addEventListener('pointerup', stopCanvasDrag);
+    dom.canvasStage.addEventListener('pointercancel', stopCanvasDrag);
+
+    document.getElementById('btn-reset-view').addEventListener('click', () => {
+      state.panX = 0;
+      state.panY = 0;
+      if (state.activeSourceMode === 'canvas') {
+        renderProceduralScene(state.rounds[state.currentRoundIndex]);
+      } else if (state.mlyViewer) {
+        state.mlyViewer.setCenter([0.5, 0.5]);
+      }
+    });
+
+    // Clue Drawer
+    document.getElementById('btn-toggle-clue').addEventListener('click', () => {
+      dom.clueCard.classList.toggle('hidden');
+    });
+    document.getElementById('btn-close-clue').addEventListener('click', () => {
+      dom.clueCard.classList.add('hidden');
+    });
+
+    // Skip Location Button
+    dom.btnSkipLocation.addEventListener('click', skipCurrentLocation);
+
+    // Minimap Expand & Zoom
+    document.getElementById('btn-map-expand').addEventListener('click', () => {
+      state.minimapExpanded = !state.minimapExpanded;
+      const icon = document.getElementById('icon-map-expand');
+      if (state.minimapExpanded) {
+        dom.minimapWrapper.classList.remove('compact-size');
+        dom.minimapWrapper.classList.add('expanded-size');
+        icon.className = 'fa-solid fa-down-left-and-up-right-to-center';
+      } else {
+        dom.minimapWrapper.classList.remove('expanded-size');
+        dom.minimapWrapper.classList.add('compact-size');
+        icon.className = 'fa-solid fa-up-right-and-down-left-from-center';
+      }
+      setTimeout(() => state.guessMap && state.guessMap.invalidateSize(), 300);
+    });
+
+    document.getElementById('btn-map-reset').addEventListener('click', () => {
+      if (state.guessMap) state.guessMap.setView(VIETNAM_CENTER, 5, { animate: true });
+    });
+    document.getElementById('btn-leaflet-in').addEventListener('click', () => {
+      if (state.guessMap) state.guessMap.zoomIn();
+    });
+    document.getElementById('btn-leaflet-out').addEventListener('click', () => {
+      if (state.guessMap) state.guessMap.zoomOut();
+    });
+
+    // Submit Guess & Spacebar Shortcut
+    dom.btnSubmitGuess.addEventListener('click', submitGuess);
+
+    window.addEventListener('keydown', (e) => {
+      if (e.code === 'Space' && !e.repeat) {
+        const tag = (e.target && e.target.tagName) || '';
+        if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+        const modalsHidden =
+          dom.startModal.classList.contains('hidden') &&
+          dom.mapillaryModal.classList.contains('hidden') &&
+          dom.roundResultModal.classList.contains('hidden') &&
+          dom.summaryModal.classList.contains('hidden');
+        if (modalsHidden && !dom.btnSubmitGuess.disabled) {
+          e.preventDefault();
+          submitGuess();
+        }
+      }
+    });
+
+    document.getElementById('btn-next-round').addEventListener('click', () => {
+      if (state.currentRoundIndex >= 4) {
+        showFinalSummaryModal();
+      } else {
+        dom.roundResultModal.classList.add('hidden');
+        startRound(state.currentRoundIndex + 1);
+      }
+    });
+
+    // Start Screen Selectors
+    document.querySelectorAll('.region-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.region-btn').forEach((b) => {
+          b.className =
+            'region-btn flex flex-col items-center justify-center p-3 rounded-2xl border border-white/15 bg-white/5 hover:bg-white/10 text-slate-200 transition';
+        });
+        btn.className =
+          'region-btn active-region flex flex-col items-center justify-center p-3 rounded-2xl border-2 border-emerald-400 bg-emerald-500/20 text-white transition';
+        state.region = btn.dataset.region;
+      });
+    });
+
+    document.querySelectorAll('.timer-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.timer-btn').forEach((b) => {
+          b.className =
+            'timer-btn py-2 px-2 rounded-xl text-[11px] font-bold bg-white/5 text-slate-300 hover:bg-white/10 transition';
+        });
+        btn.className =
+          'timer-btn active-timer py-2 px-2 rounded-xl text-[11px] font-bold bg-emerald-500 text-slate-950 transition';
+        state.timerLimit = parseInt(btn.dataset.timer, 10) || 0;
+      });
+    });
+
+    document.getElementById('btn-start-game').addEventListener('click', startNewGame);
+    document.getElementById('btn-play-again').addEventListener('click', startNewGame);
+    document.getElementById('btn-change-region').addEventListener('click', () => {
+      clearInterval(state.timerInterval);
+      dom.summaryModal.classList.add('hidden');
+      dom.startModal.classList.remove('hidden');
+    });
+    document.getElementById('btn-open-menu').addEventListener('click', () => {
+      clearInterval(state.timerInterval);
+      dom.startModal.classList.remove('hidden');
+    });
+
+    // Window Resize Sync
+    window.addEventListener('resize', () => {
+      if (state.activeSourceMode === 'canvas' && state.rounds[state.currentRoundIndex]) {
+        renderProceduralScene(state.rounds[state.currentRoundIndex]);
+      }
+      if (state.mlyViewer) state.mlyViewer.resize();
+      if (state.guessMap) state.guessMap.invalidateSize();
+      if (state.resultMap) state.resultMap.invalidateSize();
+      if (state.summaryMap) state.summaryMap.invalidateSize();
+    });
+
+    // Initial UI Sync
+    syncStartTokenStatusUI();
+  </script>
+</body>
+</html>
